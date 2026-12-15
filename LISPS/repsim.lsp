@@ -64,14 +64,14 @@
   ;; 2. UNIVERSAL 3-LAYER TEXT READER, WRITER & MTEXT INLINE STYLE PARSER
   ;; =========================================================================
   (defun esc-filter (str / idx ch out)
-    (if (fboundp 'jrk:esc-filter)
+    (if (boundp 'jrk:esc-filter)
       (jrk:esc-filter str)
       (progn
         (setq out "" idx 1)
         (if str
           (while (<= idx (strlen str))
             (setq ch (substr str idx 1))
-            (if (wcmatch ch "[#*?@.~`[\\],`]")
+            (if (member ch '("`" "*" "?" "#" "@" "." "~" "[" "]" ","))
               (setq out (strcat out "`" ch))
               (setq out (strcat out ch))
             )
@@ -84,12 +84,12 @@
   )
 
   (defun get-text (ent / elist typ obj res item)
-    (if (fboundp 'jrk:get-text)
+    (if (boundp 'jrk:get-text)
       (jrk:get-text ent)
       (progn
         (setq elist (entget ent) typ (cdr (assoc 0 elist)) res nil)
         ;; Layer 1: Modern Property Engine
-        (if (and (null res) (fboundp 'getpropertyvalue))
+        (if (and (null res) (boundp 'getpropertyvalue))
           (progn
             (setq res
               (cond
@@ -146,12 +146,12 @@
   )
 
   (defun put-text (ent str / elist typ ok res newElist replaced obj)
-    (if (fboundp 'jrk:put-text)
+    (if (boundp 'jrk:put-text)
       (jrk:put-text ent str)
       (progn
         (setq elist (entget ent) typ (cdr (assoc 0 elist)) ok nil)
         ;; Layer 1: Modern Property Engine
-        (if (and (not ok) (fboundp 'setpropertyvalue))
+        (if (and (not ok) (boundp 'setpropertyvalue))
           (progn
             (setq res
               (cond

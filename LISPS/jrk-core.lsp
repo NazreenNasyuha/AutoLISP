@@ -22,7 +22,7 @@
   (if str
     (while (<= i (strlen str))
       (setq ch (substr str i 1))
-      (if (wcmatch ch "[#*?@.~`[\\],`]")
+      (if (member ch '("`" "*" "?" "#" "@" "." "~" "[" "]" ","))
         (setq out (strcat out "`" ch))
         (setq out (strcat out ch))
       )
@@ -42,7 +42,7 @@
             str nil
       )
       ;; Layer 1: Modern Property Engine
-      (if (and (null str) (fboundp 'getpropertyvalue))
+      (if (and (null str) (boundp 'getpropertyvalue))
         (progn
           (setq res
             (cond
@@ -108,7 +108,7 @@
             ok  nil
       )
       ;; Layer 1: Modern Property Engine
-      (if (and (not ok) (fboundp 'setpropertyvalue))
+      (if (and (not ok) (boundp 'setpropertyvalue))
         (progn
           (setq res
             (cond

@@ -30,7 +30,7 @@
 
   (defun *error* (msg)
     (if (and (boundp 'command-s) (> (getvar "CMDACTIVE") 0))
-      (vl-catch-all-apply 'command-s (list))
+      (vl-catch-all-apply '(lambda () (command-s)))
     )
     (mapcar '(lambda (v x) (if x (setvar v x))) sysVars sysVals)
     (if (and msg (not (member (strcase msg) '("CONSOLE BREAK" "FUNCTION CANCELLED" "QUIT / EXIT ABORT"))))
@@ -148,7 +148,7 @@
                              (cons 1 txt)))
             (progn
               (setq tmpEnt (entlast))
-              (vl-catch-all-apply 'command (list "_.COPYCLIP" tmpEnt ""))
+              (vl-catch-all-apply '(lambda () (command "_.COPYCLIP" tmpEnt "")))
               (entdel tmpEnt)
               (setq ok T)
             )

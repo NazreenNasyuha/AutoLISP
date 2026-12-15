@@ -43,14 +43,14 @@
   ;; Rule #1: Wildcard Escaping for ssget Filters
   ;; --------------------------------------------------------------------------
   (defun esc-filter (str / idx ch out)
-    (if (fboundp 'jrk:esc-filter)
+    (if (boundp 'jrk:esc-filter)
       (jrk:esc-filter str)
       (progn
         (setq out "" idx 1)
         (if str
           (while (<= idx (strlen str))
             (setq ch (substr str idx 1))
-            (if (wcmatch ch "[#*?@.~`[\\],`]")
+            (if (member ch '("`" "*" "?" "#" "@" "." "~" "[" "]" ","))
               (setq out (strcat out "`" ch))
               (setq out (strcat out ch))
             )
@@ -66,7 +66,7 @@
   ;; Rule #2: 3-Layer Entity Text Extraction
   ;; --------------------------------------------------------------------------
   (defun get-text (e / ed typ str vla res rest)
-    (if (fboundp 'jrk:get-text)
+    (if (boundp 'jrk:get-text)
       (jrk:get-text e)
       (if (and e (setq ed (entget e)))
         (progn
@@ -74,7 +74,7 @@
                 str nil
           )
           ;; Layer 1: getpropertyvalue
-          (if (and (null str) (fboundp 'getpropertyvalue))
+          (if (and (null str) (boundp 'getpropertyvalue))
             (progn
               (setq res
                 (cond
@@ -306,9 +306,13 @@
       (setq gradVal (strcat "1:" gradVal))
     )
 
-    ;; Extract Pipe Size ("300MM" or "225 DIA")
+    ;; Extract Pipe Size ("300MM", "600%%C", "600Ø", or "225 DIA")
     (setq sizeVal "")
     (setq posmm (vl-string-search "MM" uTxt))
+    (if (null posmm) (setq posmm (vl-string-search "%%C" uTxt)))
+    (if (null posmm) (setq posmm (vl-string-search "\\U+00F8" uTxt)))
+    (if (null posmm) (setq posmm (vl-string-search "\\U+00D8" uTxt)))
+    (if (null posmm) (setq posmm (vl-string-search "Ø" uTxt)))
     (if posmm
       (progn
         (setq k posmm)
@@ -382,7 +386,8 @@
          (setq refLayer (cdr (assoc 8 (entget sampleEnt))))
          (princ (strcat "\nScanning all text entities on layer [" refLayer "]..."))
          (setq ss (ssget "_X" (list '(0 . "TEXT,MTEXT,MULTILEADER")
-                                    (cons 8 (esc-filter refLayer)))))
+                                    (cons 8 (esc-filter refLayer))
+                                    (cons 410 (esc-filter (getvar "CTAB"))))))
        )
      )
     )
