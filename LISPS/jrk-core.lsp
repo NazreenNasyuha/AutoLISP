@@ -9,7 +9,7 @@
 ;;   - jrk:split-mtext-style     : Rule #3 Inline MTEXT Formatting Preservation
 ;;   - jrk:fmt-dec / jrk:fmt-2dec: Rule #4 Zero-Padded Engineering Decimal Formatter
 ;;   - jrk:get-poly-centroid-wcs : Rule #5 & #6 True Shoelace Centroid + OCS->WCS
-;;   - jrk:copy-clip             : Hardened 2-Stage Clipboard Helper (No static temp file)
+;;   - jrk:copy-clip             : Hardened 4-Layer Clipboard Helper (AutoCAD 2018-2026 & LT 2024+ Safe)
 ;; ============================================================================
 
 (vl-load-com)
@@ -313,11 +313,15 @@
 )
 
 ;; ----------------------------------------------------------------------------
-;; Security-Hardened 2-Stage Clipboard Helper (No static temp file, no echo injection)
+;; Security-Hardened 4-Layer Clipboard Helper (AutoCAD 2018-2026 & LT 2024+ Safe)
+;;   Layer 1: Direct in-memory COM HTMLFile ClipboardData API
+;;   Layer 2: WScript.Shell synchronous clip.exe (Full AutoCAD)
+;;   Layer 3: Pure AutoLISP startapp + clip.exe (AutoCAD LT 2024+ & Win 11 Safe)
+;;   Layer 4: Native CAD _.COPYCLIP fallback
 ;; ----------------------------------------------------------------------------
-(defun jrk:copy-clip (str / html pw clip ok tmp f wsh cmd)
+(defun jrk:copy-clip (str / html pw clip ok tmpDir tmp f wsh cmd pid tmpEnt)
   (setq ok nil)
-  ;; Stage 1: Direct in-memory COM HTMLFile ClipboardData API
+  ;; Layer 1: Direct in-memory COM HTMLFile ClipboardData API
   (setq html (vl-catch-all-apply 'vlax-create-object (list "htmlfile")))
   (if (and html (not (vl-catch-all-error-p html)))
     (progn
@@ -336,10 +340,13 @@
       (vl-catch-all-apply 'vlax-release-object (list html))
     )
   )
-  ;; Stage 2: Randomized temp file piped into clip.exe and deleted immediately
+  ;; Layer 2: WScript.Shell synchronous clip.exe (Full AutoCAD)
   (if (not ok)
     (progn
-      (setq tmp (vl-filename-mktemp "jrk_clip_" (getenv "TEMP") ".txt"))
+      (setq tmpDir (cond ((getenv "TEMP")) ((getenv "TMP")) ((getvar "TEMPPREFIX")) (".")))
+      (setq tmp (if (boundp 'vl-filename-mktemp)
+                  (vl-filename-mktemp "jrk_clip_" tmpDir ".txt")
+                  (strcat tmpDir "\\jrk_clip.txt")))
       (if (and tmp (setq f (open tmp "w")))
         (progn
           (princ str f)
@@ -348,13 +355,46 @@
           (setq wsh (vl-catch-all-apply 'vlax-create-object (list "WScript.Shell")))
           (if (and wsh (not (vl-catch-all-error-p wsh)))
             (progn
-              (vl-catch-all-apply 'vlax-invoke (list wsh 'Run cmd 0 :vlax-true))
+              (if (not (vl-catch-all-error-p
+                         (vl-catch-all-apply 'vlax-invoke (list wsh 'Run cmd 0 :vlax-true))))
+                (setq ok T)
+              )
               (vl-catch-all-apply 'vlax-release-object (list wsh))
-              (setq ok T)
             )
           )
-          (vl-catch-all-apply 'vl-file-delete (list tmp))
+          (if (boundp 'vl-file-delete) (vl-catch-all-apply 'vl-file-delete (list tmp)))
         )
+      )
+    )
+  )
+  ;; Layer 3: Pure AutoLISP startapp + clip.exe (AutoCAD LT 2024+ / Win 11 Safe, Multi-line Safe)
+  (if (and (not ok) (boundp 'startapp))
+    (progn
+      (setq tmpDir (cond ((getenv "TEMP")) ((getenv "TMP")) ((getvar "TEMPPREFIX")) (".")))
+      (setq tmp (if (boundp 'vl-filename-mktemp)
+                  (vl-filename-mktemp "jrk_clip_" tmpDir ".txt")
+                  (strcat tmpDir "\\jrk_clip_lt.txt")))
+      (if (and tmp (setq f (open tmp "w")))
+        (progn
+          (princ str f)
+          (close f)
+          (setq pid (vl-catch-all-apply 'startapp
+                      (list "cmd.exe" (strcat "/c clip < \"" tmp "\" & del /f /q \"" tmp "\""))))
+          (if (and pid (not (vl-catch-all-error-p pid)) (numberp pid) (> pid 0))
+            (setq ok T)
+          )
+        )
+      )
+    )
+  )
+  ;; Layer 4: Native CAD _.COPYCLIP fallback
+  (if (not ok)
+    (if (entmake (list '(0 . "TEXT") '(10 0.0 0.0 0.0) '(40 . 1.0) (cons 1 str)))
+      (progn
+        (setq tmpEnt (entlast))
+        (vl-catch-all-apply '(lambda () (command "_.COPYCLIP" tmpEnt "")))
+        (entdel tmpEnt)
+        (setq ok T)
       )
     )
   )

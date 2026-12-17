@@ -144,7 +144,7 @@
                              (cons 1 txt)))
             (progn
               (setq tmpEnt (entlast))
-              (vl-catch-all-apply 'command (list "_.COPYCLIP" tmpEnt ""))
+              (vl-catch-all-apply '(lambda () (command "_.COPYCLIP" tmpEnt "")))
               (entdel tmpEnt)
               (setq ok T)
             )

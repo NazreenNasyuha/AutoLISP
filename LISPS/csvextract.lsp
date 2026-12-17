@@ -371,7 +371,7 @@
   ;; Main Interactive Flow
   ;; --------------------------------------------------------------------------
   (princ "\n========================================================")
-  (princ "\n  CSVEXTRACT — Round-Trip CAD-to-Bridge Schedule Export ")
+  (princ "\n  CSVEXTRACT - Round-Trip CAD-to-Bridge Schedule Export ")
   (princ "\n========================================================")
 
   (initget "Selection Layer")

@@ -1021,7 +1021,7 @@
       (setq proceed T)
       (if (= preMatchCnt 0)
         (progn
-          (alert (strcat "CSVUPDATE SAFETY STOP — 0 MATCHES FOUND!\n\n"
+          (alert (strcat "CSVUPDATE SAFETY STOP - 0 MATCHES FOUND!\n\n"
                          "Target Layer: " refLayer "\n"
                          "Discipline Mode: " csvMode "\n\n"
                          "Sample CSV IDs: " (join-str-list sampleCsvIds ", ") "\n"
@@ -1202,7 +1202,7 @@
 
           ;; Command-Line QA/QC Engineering Audit Report
           (princ "\n================================================================")
-          (princ "\n          CSVUPDATE v3.6 — QA/QC ENGINEERING AUDIT REPORT       ")
+          (princ "\n          CSVUPDATE v3.6 - QA/QC ENGINEERING AUDIT REPORT       ")
           (princ "\n================================================================")
           (princ (strcat "\n  Target CAD Layer            : " refLayer))
           (princ (strcat "\n  Discipline Mode             : " csvMode))

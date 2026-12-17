@@ -763,7 +763,7 @@
       ;; Build and print Command-Line Block Count & Size Report
       (setq clipStr (strcat "TBOX Summary (Total: " (itoa totCount) ")"))
       (princ "\n================================================================")
-      (princ "\n           TBOX v4.0 — BLOCK COUNT & SIZE SUMMARY               ")
+      (princ "\n           TBOX v4.0 - BLOCK COUNT & SIZE SUMMARY               ")
       (princ "\n================================================================")
       (princ (strcat "\n  Drawing Scale : " (if (= unitsPerM 1000.0) "Millimeters (1m=1000)" "Meters (1m=1)")
                      " | Output Layer: " tagLayer))
