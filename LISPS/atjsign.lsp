@@ -1,0 +1,416 @@
+;;; ==========================================================================
+;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B Module)
+;;; MODULE      : LISPS/atjsign.lsp
+;;; COMMANDS    : ATJSIGN - Interactive DCL JKR ATJ 2A/2B Vector Sign Builder
+;;;               ATJCALC - Exact ATJ 2A Mosaic & ATJ 2B Appendix C Auditor
+;;; DESCRIPTION : Generates complete rounded JKR traffic signboards using
+;;;               zero-TTF vector letter blocks, exact speed-based heights,
+;;;               16 ATJ 2A/2B presets, automatic casing & AWAS red-rule QA,
+;;;               directional arrows, and BQ area/dimension callouts.
+;;; COMPATIBILITY: AutoCAD 2018-2026, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD
+;;; ==========================================================================
+
+(vl-load-com)
+
+(if (not (boundp 'atj:build-signboard))
+  (if (findfile "atj-core.lsp") (load "atj-core.lsp"))
+)
+
+;; Remember last dialog settings across invocations
+(if (null *atjsign:last*)
+  (setq *atjsign:last*
+    (list
+      (cons "PRESET" "GUIDE_BLUE")
+      (cons "SPEED"  "80")
+      (cons "CWAY"   "SINGLE")
+      (cons "HEIGHT" 200.0)
+      (cons "ARROW"  "NONE")
+      (cons "CASE"   T)
+      (cons "SPEC"   T)
+      (cons "REF"    "")
+      (cons "LINES"  '("Kuala Lumpur" "Seremban" "" "" ""))
+    )
+  )
+)
+
+;; ============================================================================
+;; SHARED REUSABLE DCL DIALOG (Used by both ATJSIGN and ATJFILL)
+;; initAlist: (("PRESET" . id) ("SPEED" . "80") ("CWAY" . "SINGLE")
+;;             ("HEIGHT" . 200.0) ("ARROW" . "NONE") ("CASE" . T)
+;;             ("SPEC" . T) ("REF" . "") ("LINES" . (l1 l2 l3 l4 l5)))
+;; Returns updated alist or nil on Cancel
+;; ============================================================================
+(defun atj:show-sign-dialog (dlgTitle initAlist
+                             / tmpDir dclPath f dclId res
+                               presetIds presetLabels speedCodes speedLabels
+                               cwayCodes cwayLabels arrowCodes arrowLabels
+                               pIdx sIdx cIdx aIdx curH curCase curSpec curRef curLines
+                               l1 l2 l3 l4 l5 updateHeightFn checkAwasFn)
+
+  (setq presetIds    (mapcar 'car *atj:presets*)
+        presetLabels (mapcar 'cadr *atj:presets*)
+        speedCodes   '("60" "80" "90" "110")
+        speedLabels  '("<= 60 km/h" "60 - 80 km/h" "80 - 90 km/h" "> 90 km/h (Expressway)")
+        cwayCodes    '("SINGLE" "MULTI")
+        cwayLabels   '("Single Carriageway (1 lane/dir)" "Multi-Lane / Overhead Gantry")
+        arrowCodes   '("NONE" "LEFT" "RIGHT" "UP")
+        arrowLabels  '("None" "Left Arrow (<-)" "Right Arrow (->)" "Ahead / Up Arrow (^)")
+  )
+
+  ;; Helper to locate index in list
+  (defun _idx (val lst / pos)
+    (setq pos (vl-position (strcase (if val val "")) (mapcar 'strcase lst)))
+    (if pos pos 0)
+  )
+
+  (setq pIdx     (_idx (cdr (assoc "PRESET" initAlist)) presetIds)
+        sIdx     (_idx (cdr (assoc "SPEED"  initAlist)) speedCodes)
+        cIdx     (_idx (cdr (assoc "CWAY"   initAlist)) cwayCodes)
+        aIdx     (_idx (cdr (assoc "ARROW"  initAlist)) arrowCodes)
+        curH     (cdr (assoc "HEIGHT" initAlist))
+        curCase  (cdr (assoc "CASE"   initAlist))
+        curSpec  (cdr (assoc "SPEC"   initAlist))
+        curRef   (if (cdr (assoc "REF" initAlist)) (cdr (assoc "REF" initAlist)) "")
+        curLines (cdr (assoc "LINES"  initAlist))
+        l1       (if (nth 0 curLines) (nth 0 curLines) "")
+        l2       (if (nth 1 curLines) (nth 1 curLines) "")
+        l3       (if (nth 2 curLines) (nth 2 curLines) "")
+        l4       (if (nth 3 curLines) (nth 3 curLines) "")
+        l5       (if (nth 4 curLines) (nth 4 curLines) ""))
+
+  (if (or (null curH) (<= curH 0.0))
+    (setq curH (atj:get-speed-height (nth sIdx speedCodes) (nth cIdx cwayCodes) (nth pIdx presetIds)))
+  )
+
+  ;; Write temporary DCL file
+  (setq tmpDir (cond ((getenv "TEMP")) ((getenv "TMP")) ((getvar "TEMPPREFIX")) (".")))
+  (setq dclPath (if (boundp 'vl-filename-mktemp)
+                  (vl-filename-mktemp "jrk_atjsign_" tmpDir ".dcl")
+                  (strcat tmpDir "\\jrk_atjsign.dcl")))
+
+  (if (not (setq f (open dclPath "w")))
+    (progn (princ "\n[ATJSIGN] Error: Cannot create temp DCL dialog file.") nil)
+    (progn
+      (write-line (strcat "atjsign_dlg : dialog { label = \"" dlgTitle "\";") f)
+      (write-line "  : boxed_column { label = \"1. JKR ATJ 2A/2B Sign Standard & Speed\";" f)
+      (write-line "    : popup_list { key = \"preset\"; label = \"Sign Preset:\"; edit_width = 48; }" f)
+      (write-line "    : row {" f)
+      (write-line "      : popup_list { key = \"speed\"; label = \"Speed Limit:\"; edit_width = 22; }" f)
+      (write-line "      : popup_list { key = \"cway\"; label = \"Carriageway:\"; edit_width = 26; }" f)
+      (write-line "    }" f)
+      (write-line "    : row {" f)
+      (write-line "      : edit_box { key = \"height\"; label = \"Letter Height H (mm):\"; edit_width = 8; }" f)
+      (write-line "      : popup_list { key = \"arrow\"; label = \"Arrow:\"; edit_width = 18; }" f)
+      (write-line "      : edit_box { key = \"ref\"; label = \"Sign Ref:\"; edit_width = 10; }" f)
+      (write-line "    }" f)
+      (write-line "  }" f)
+      (write-line "  : boxed_column { label = \"2. Sign Legend Lines (Zero-TTF Vector Blocks, Max 5 Lines)\";" f)
+      (write-line "    : edit_box { key = \"l1\"; label = \"Line 1:\"; edit_width = 50; }" f)
+      (write-line "    : edit_box { key = \"l2\"; label = \"Line 2:\"; edit_width = 50; }" f)
+      (write-line "    : edit_box { key = \"l3\"; label = \"Line 3:\"; edit_width = 50; }" f)
+      (write-line "    : edit_box { key = \"l4\"; label = \"Line 4:\"; edit_width = 50; }" f)
+      (write-line "    : edit_box { key = \"l5\"; label = \"Line 5:\"; edit_width = 50; }" f)
+      (write-line "    : text { key = \"qa_note\"; label = \"\"; }" f)
+      (write-line "  }" f)
+      (write-line "  : boxed_column { label = \"3. Drafting & QA/QC Options\";" f)
+      (write-line "    : toggle { key = \"autocase\"; label = \"Auto-apply ATJ 2B casing (Title Case for Places / ALL CAPS for Messages)\"; }" f)
+      (write-line "    : toggle { key = \"addspec\";  label = \"Stamp panel dimensions (mm), BQ area (m2) & JKR spec below board\"; }" f)
+      (write-line "  }" f)
+      (write-line "  ok_cancel;" f)
+      (write-line "}" f)
+      (close f)
+
+      (setq dclId (load_dialog dclPath))
+      (if (and dclId (>= dclId 0) (new_dialog "atjsign_dlg" dclId))
+        (progn
+          ;; Populate dropdown lists
+          (start_list "preset") (mapcar 'add_list presetLabels) (end_list)
+          (start_list "speed")  (mapcar 'add_list speedLabels)  (end_list)
+          (start_list "cway")   (mapcar 'add_list cwayLabels)   (end_list)
+          (start_list "arrow")  (mapcar 'add_list arrowLabels)  (end_list)
+
+          (set_tile "preset"   (itoa pIdx))
+          (set_tile "speed"    (itoa sIdx))
+          (set_tile "cway"     (itoa cIdx))
+          (set_tile "arrow"    (itoa aIdx))
+          (set_tile "height"   (rtos curH 2 0))
+          (set_tile "ref"      curRef)
+          (set_tile "l1"       l1)
+          (set_tile "l2"       l2)
+          (set_tile "l3"       l3)
+          (set_tile "l4"       l4)
+          (set_tile "l5"       l5)
+          (set_tile "autocase" (if curCase "1" "0"))
+          (set_tile "addspec"  (if curSpec "1" "0"))
+
+          ;; Dynamic tile callbacks
+          (defun updateHeightFn ( / sp cw pr hNew )
+            (setq pr   (nth (atoi (get_tile "preset")) presetIds)
+                  sp   (nth (atoi (get_tile "speed"))  speedCodes)
+                  cw   (nth (atoi (get_tile "cway"))   cwayCodes)
+                  hNew (atj:get-speed-height sp cw pr))
+            (set_tile "height" (rtos hNew 2 0))
+            (checkAwasFn)
+          )
+
+          (defun checkAwasFn ( / pr bg allTxt )
+            (setq pr     (atj:get-preset (nth (atoi (get_tile "preset")) presetIds))
+                  bg     (nth 3 pr)
+                  allTxt (strcase (strcat (get_tile "l1") " " (get_tile "l2") " "
+                                          (get_tile "l3") " " (get_tile "l4") " " (get_tile "l5"))))
+            (cond
+              ((and (vl-string-search "AWAS" allTxt) (/= bg "RED"))
+               (set_tile "qa_note" "QA WARNING: ATJ 2A requires 'AWAS' signs to use White on RED (WD 46 / Info 9)!"))
+              ((and (member (car pr) '("GUIDE_BLUE" "LLM_GREEN"))
+                    (/= (atj:clean-str (get_tile "l4")) "")
+                    (/= (atj:clean-str (get_tile "l5")) ""))
+               (set_tile "qa_note" "QA NOTE: ATJ 2B 1C.8.3 limits Guide signs to max 3 names/direction, 5 total."))
+              (t
+               (set_tile "qa_note" (strcat "Font: " (nth 2 pr) " Vector Blocks | " (nth 9 pr))))
+            )
+          )
+
+          (checkAwasFn)
+
+          (action_tile "preset" "(updateHeightFn)")
+          (action_tile "speed"  "(updateHeightFn)")
+          (action_tile "cway"   "(updateHeightFn)")
+          (action_tile "l1"     "(checkAwasFn)")
+          (action_tile "l2"     "(checkAwasFn)")
+          (action_tile "l3"     "(checkAwasFn)")
+          (action_tile "l4"     "(checkAwasFn)")
+          (action_tile "l5"     "(checkAwasFn)")
+
+          (action_tile "accept"
+            (strcat
+              "(setq pIdx (atoi (get_tile \"preset\"))"
+              "      sIdx (atoi (get_tile \"speed\"))"
+              "      cIdx (atoi (get_tile \"cway\"))"
+              "      aIdx (atoi (get_tile \"arrow\"))"
+              "      curH (atof (get_tile \"height\"))"
+              "      curRef (get_tile \"ref\")"
+              "      l1 (get_tile \"l1\")"
+              "      l2 (get_tile \"l2\")"
+              "      l3 (get_tile \"l3\")"
+              "      l4 (get_tile \"l4\")"
+              "      l5 (get_tile \"l5\")"
+              "      curCase (= (get_tile \"autocase\") \"1\")"
+              "      curSpec (= (get_tile \"addspec\")  \"1\"))"
+              "(if (<= curH 0.0) (set_tile \"qa_note\" \"ERROR: Letter height H must be > 0 mm!\") (done_dialog 1))"
+            )
+          )
+          (action_tile "cancel" "(done_dialog 0)")
+
+          (if (= (start_dialog) 1)
+            (setq res
+              (list
+                (cons "PRESET" (nth pIdx presetIds))
+                (cons "SPEED"  (nth sIdx speedCodes))
+                (cons "CWAY"   (nth cIdx cwayCodes))
+                (cons "HEIGHT" curH)
+                (cons "ARROW"  (nth aIdx arrowCodes))
+                (cons "CASE"   curCase)
+                (cons "SPEC"   curSpec)
+                (cons "REF"    (atj:clean-str curRef))
+                (cons "LINES"  (list l1 l2 l3 l4 l5))
+              )
+            )
+          )
+          (unload_dialog dclId)
+        )
+      )
+      (if (boundp 'vl-file-delete)
+        (vl-catch-all-apply 'vl-file-delete (list dclPath))
+      )
+      res
+    )
+  )
+)
+
+;; ============================================================================
+;; COMMAND 1: ATJSIGN - Interactive JKR ATJ 2A/2B Vector Signboard Generator
+;; ============================================================================
+(defun c:atjsign ( / *error* oldCmd oldOs dlgRes pt out )
+  (setq oldCmd (getvar "CMDECHO")
+        oldOs  (getvar "OSMODE"))
+
+  (defun *error* (msg)
+    (if oldOs  (setvar "OSMODE" oldOs))
+    (if oldCmd (setvar "CMDECHO" oldCmd))
+    (if (boundp 'command-s)
+      (vl-catch-all-apply '(lambda () (command-s "_.UNDO" "_End")))
+      (vl-catch-all-apply '(lambda () (command "_.UNDO" "_End")))
+    )
+    (if (and msg (not (member (strcase msg) '("CONSOLE BREAK" "FUNCTION CANCELLED" "QUIT / EXIT ABORT"))))
+      (princ (strcat "\n[ATJSIGN] Error: " msg)))
+    (princ)
+  )
+
+  (if (not (boundp 'atj:build-signboard))
+    (progn (princ "\n[ATJSIGN] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
+  )
+
+  (setq dlgRes (atj:show-sign-dialog "ATJSIGN - JKR ATJ 2A/2B Vector Signboard Generator" *atjsign:last*))
+  (if dlgRes
+    (progn
+      (setq *atjsign:last* dlgRes)
+      (setq pt (getpoint "\nPick bottom-left insertion point for Signboard: "))
+      (if pt
+        (progn
+          (setvar "CMDECHO" 0)
+          (vl-catch-all-apply '(lambda () (command "_.UNDO" "_Begin")))
+
+          (setq out
+            (atj:build-signboard
+              pt
+              (cdr (assoc "PRESET" dlgRes))
+              (cdr (assoc "LINES"  dlgRes))
+              (cdr (assoc "HEIGHT" dlgRes))
+              (cdr (assoc "SPEED"  dlgRes))
+              (cdr (assoc "CWAY"   dlgRes))
+              (cdr (assoc "CASE"   dlgRes))
+              (cdr (assoc "ARROW"  dlgRes))
+              (cdr (assoc "SPEC"   dlgRes))
+              (cdr (assoc "REF"    dlgRes))
+            )
+          )
+
+          (vl-catch-all-apply '(lambda () (command "_.UNDO" "_End")))
+          (setvar "OSMODE" oldOs)
+          (setvar "CMDECHO" oldCmd)
+
+          (princ "\n================================================================")
+          (princ (strcat "\n  [ATJSIGN] Signboard Generated Successfully"))
+          (princ (strcat "\n  Preset   : " (cadr (atj:get-preset (cdr (assoc "PRESET" dlgRes))))))
+          (princ (strcat "\n  Board    : " (itoa (fix (+ (cdr (assoc "WIDTH" out)) 0.5)))
+                         " mm (W) x " (itoa (fix (+ (cdr (assoc "HEIGHT" out)) 0.5))) " mm (H)"))
+          (princ (strcat "\n  BQ Area  : " (rtos (cdr (assoc "AREA" out)) 2 3) " m2"))
+          (princ "\n  Tip      : Run ATJFILL and click this sign anytime to edit & auto-resize!")
+          (princ "\n================================================================")
+        )
+      )
+    )
+    (princ "\n[ATJSIGN] Cancelled.")
+  )
+  (princ)
+)
+
+;; ============================================================================
+;; COMMAND 2: ATJCALC - ATJ 2A Mosaic & ATJ 2B Appendix C QA/QC Auditor
+;; ============================================================================
+(defun c:atjcalc ( / *error* oldDyn mode sel ent xd outerEnt oxd presetId fontMode
+                     speedBand cway H lines l lw maxW Hm panW panH areaM2
+                     spNum hAppC hRec txt fIn hIn )
+  (setq oldDyn (getvar "DYNMODE"))
+
+  (defun *error* (msg)
+    (if oldDyn (vl-catch-all-apply 'setvar (list "DYNMODE" oldDyn)))
+    (if (and msg (not (member (strcase msg) '("CONSOLE BREAK" "FUNCTION CANCELLED" "QUIT / EXIT ABORT"))))
+      (princ (strcat "\n[ATJCALC] Error: " msg)))
+    (princ)
+  )
+
+  (if (not (boundp 'atj:calc-line-len))
+    (progn (princ "\n[ATJCALC] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
+  )
+
+  (initget "Sign Text")
+  (setq mode (getkword "\nAudit mode [Sign (click ATJ sign) / Text (manual check)] <Sign>: "))
+  (if (null mode) (setq mode "Sign"))
+
+  (if (= (strcase mode) "SIGN")
+    (progn
+      (setq sel (entsel "\nSelect any part of an ATJSIGN / ATJFILL signboard: "))
+      (if (and sel (setq ent (car sel)) (setq xd (atj:read-xdata ent)))
+        (progn
+          (setq outerEnt (if (= (cadr xd) "OUTER") ent (atj:find-sign-outer (car xd))))
+          (if (and outerEnt (setq oxd (atj:read-xdata outerEnt)))
+            (progn
+              (setq presetId  (nth 2 oxd)
+                    fontMode  (nth 3 oxd)
+                    speedBand (nth 4 oxd)
+                    cway      (nth 5 oxd)
+                    H         (atof (nth 6 oxd))
+                    lines     (vl-remove "" (atj:split-str (nth 11 oxd) "|"))
+                    spNum     (cond ((= speedBand "60") 60.0) ((= speedBand "80") 80.0)
+                                    ((= speedBand "90") 90.0) (t 110.0))
+                    hAppC     (atj:calc-appendix-c spNum 1.5 6.6 15.0)
+                    hRec      (atj:get-speed-height speedBand cway presetId)
+                    Hm        (atj:calc-mosaic-height H))
+              (princ "\n================================================================")
+              (princ "\n  ATJCALC - JKR ATJ 2A/2B SIGNBOARD QA/QC AUDIT REPORT          ")
+              (princ "\n================================================================")
+              (princ (strcat "\n  Preset         : " (cadr (atj:get-preset presetId))))
+              (princ (strcat "\n  Lettering Mode : " fontMode " Vector Blocks | H = " (rtos H 2 1) " mm"))
+              (princ (strcat "\n  Mosaic Height  : Hm = " (rtos Hm 2 2) " mm (Rounded 5mm: "
+                             (rtos (atj:ceil-to Hm 5.0) 2 0) " mm)"))
+              (princ (strcat "\n  Speed / Cway   : " speedBand " km/h (" cway ")"))
+              (princ (strcat "\n  Appendix C Min : " (rtos hAppC 2 1) " mm (t=1.5s, s=6.6m, d=15m)"))
+              (princ (strcat "\n  JKR Table Min  : " (rtos hRec 2 0) " mm -> "
+                             (if (>= H hRec) "PASS" "WARNING: BELOW JKR TABLE MINIMUM!")))
+              (princ "\n  --- Line-by-Line Exact Mosaic Word Lengths ---")
+              (foreach l lines
+                (setq lw (atj:calc-line-len l H fontMode))
+                (princ (strcat "\n    \"" l "\" -> L = " (rtos lw 2 2)
+                               " mm (5mm ceil: " (rtos (atj:ceil-to lw 5.0) 2 0) " mm)"))
+              )
+              (if (setq panW (atj:poly-bbox outerEnt))
+                (progn
+                  (setq panH   (- (cadadr panW) (cadar panW))
+                        panW   (- (caadr panW) (caar panW))
+                        areaM2 (/ (* panW panH) 1000000.0))
+                  (princ (strcat "\n  Panel Size     : " (rtos panW 2 0) " mm x "
+                                 (rtos panH 2 0) " mm (" (rtos areaM2 2 3) " m2)"))
+                )
+              )
+              (princ "\n================================================================")
+            )
+            (princ "\n[ATJCALC] Could not locate sign metadata.")
+          )
+        )
+        (princ "\n[ATJCALC] Selected entity is not an ATJSIGN board. Try Text mode.")
+      )
+    )
+    ;; Manual Text & Speed Check Mode
+    (progn
+      (initget "Narrow Normal")
+      (setq fIn (getkword "\nFont style [Narrow/Normal] <Narrow>: "))
+      (setq fontMode (if fIn (strcase fIn) "NARROW"))
+      (setq spNum (getreal "\nDesign speed limit in km/h <80>: "))
+      (if (or (null spNum) (<= spNum 0.0)) (setq spNum 80.0))
+      (setq hAppC (atj:calc-appendix-c spNum 1.5 6.6 15.0))
+      (setq hIn (getreal (strcat "\nLetter height H in mm (Appendix C min " (rtos hAppC 2 0) "mm) <250>: ")))
+      (setq H (if (and hIn (> hIn 0.0)) (float hIn) 250.0))
+
+      (if oldDyn (vl-catch-all-apply 'setvar (list "DYNMODE" 0)))
+      (setq txt (getstring T "\nEnter word or line to calculate exact ATJ 2A mosaic length: "))
+      (if oldDyn (vl-catch-all-apply 'setvar (list "DYNMODE" oldDyn)))
+
+      (setq txt (atj:clean-str txt))
+      (if (/= txt "")
+        (progn
+          (setq lw   (atj:calc-line-len txt H fontMode)
+                Hm   (atj:calc-mosaic-height H)
+                panW (atj:ceil-to (+ lw (* 1.5 H) 60.0) 10.0)
+                panH (atj:ceil-to (+ H (* 1.5 H) 60.0) 10.0))
+          (princ "\n================================================================")
+          (princ "\n  ATJCALC - EXACT ATJ 2A MOSAIC & APPENDIX C CALCULATION        ")
+          (princ "\n================================================================")
+          (princ (strcat "\n  Text             : \"" txt "\" (" fontMode ")"))
+          (princ (strcat "\n  Letter Height H  : " (rtos H 2 1) " mm"))
+          (princ (strcat "\n  Exact Length L   : " (rtos lw 2 2) " mm (5mm ceil: "
+                         (rtos (atj:ceil-to lw 5.0) 2 0) " mm)"))
+          (princ (strcat "\n  Mosaic Height Hm : " (rtos Hm 2 2) " mm (5mm ceil: "
+                         (rtos (atj:ceil-to Hm 5.0) 2 0) " mm)"))
+          (princ (strcat "\n  Appendix C @ " (rtos spNum 2 0) "km/h: Min H = " (rtos hAppC 2 1) " mm"))
+          (princ (strcat "\n  Est. 1-Line Panel: ~" (rtos panW 2 0) " x " (rtos panH 2 0)
+                         " mm (" (rtos (/ (* panW panH) 1000000.0) 2 3) " m2)"))
+          (princ "\n================================================================")
+        )
+      )
+    )
+  )
+  (princ)
+)
+
+(princ)

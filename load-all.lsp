@@ -3,7 +3,7 @@
 ;;; MODULE      : load-all.lsp
 ;;; COMMAND     : LOADALL
 ;;; DESCRIPTION : Dynamic Folder-Scanning Master Loader & Command Directory
-;;;               (Auto-loads jrk-core.lsp + ALL 28 *.lsp Command Modules)
+;;;               (Auto-loads jrk-core.lsp, atj-core.lsp + ALL 32 Command Modules)
 ;;; AUTHOR      : Professional Infrastructure CAD Automation
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD)
 ;;; ==========================================================================
@@ -84,7 +84,7 @@
   ;; =========================================================================
   (setq rawFiles (if (/= dir "") (vl-directory-files dir "*.lsp" 1) nil))
 
-  ;; Exclude load-all.lsp itself and ensure jrk-core.lsp is always loaded FIRST
+  ;; Exclude load-all.lsp itself and ensure core kernels load FIRST
   (if rawFiles
     (progn
       (setq files
@@ -92,10 +92,14 @@
           (vl-remove-if
             '(lambda (x)
                (or (= (strcase x) "LOAD-ALL.LSP")
-                   (= (strcase x) "JRK-CORE.LSP")))
+                   (= (strcase x) "JRK-CORE.LSP")
+                   (= (strcase x) "ATJ-CORE.LSP")))
             rawFiles)
           '<
         )
+      )
+      (if (member "ATJ-CORE.LSP" (mapcar 'strcase rawFiles))
+        (setq files (cons "atj-core.lsp" files))
       )
       (if (member "JRK-CORE.LSP" (mapcar 'strcase rawFiles))
         (setq files (cons "jrk-core.lsp" files))
@@ -103,10 +107,15 @@
     )
   )
 
-  ;; Fallback list (Shared Core Kernel + All 28 Command Modules) if CAD Support Path is used without dir
+  ;; Fallback list (Core Kernels + All 32 Command Modules) if CAD Support Path is used without dir
   (if (null files)
     (setq files '(
       "jrk-core.lsp"
+      "atj-core.lsp"
+      "atjbatch.lsp"
+      "atjfill.lsp"
+      "atjsign.lsp"
+      "atjword.lsp"
       "catchmentarea.lsp"
       "csvextract.lsp"
       "csvupdate.lsp"
@@ -160,7 +169,7 @@
   (setvar "CMDECHO" (if oldCmd oldCmd 1))
 
   ;; =========================================================================
-  ;; 4. SUMMARY BANNER & COMPLETE 28-COMMAND DIRECTORY
+  ;; 4. SUMMARY BANNER & COMPLETE COMMAND DIRECTORY
   ;; =========================================================================
   (princ "\n================================================================")
   (princ "\n   CIVIL & INFRASTRUCTURE AUTOLISP AUTOMATION SUITE LOADED      ")
@@ -173,6 +182,12 @@
   (princ "\n----------------------------------------------------------------")
   (princ "\n  COMMAND        DESCRIPTION")
   (princ "\n  ------------   -----------------------------------------------")
+  (princ "\n  ATJBATCH       Batch CSV signage schedule to ATJ 2A/2B CAD grid")
+  (princ "\n  ATJCALC        ATJ 2A mosaic length & ATJ 2B App C QA/QC audit")
+  (princ "\n  ATJFILL        Edit & auto-resize ATJ signs or fill legacy box")
+  (princ "\n  ATJGLYPHS      Dump full zero-TTF ATJ vector alphabet specimen")
+  (princ "\n  ATJSIGN        Interactive DCL JKR ATJ 2A/2B vector sign maker")
+  (princ "\n  ATJWORD        Zero-TTF ATJ 2A vector letter-block word placer")
   (princ "\n  CATCHMENTAREA  4-corner house/road catchment divider with ridge")
   (princ "\n  CSVEXTRACT     Round-trip CAD callout to Web Bridge CSV exporter")
   (princ "\n  CSVUPDATE      Smart Excel CSV injector (Red Missing / Blue Dup)")

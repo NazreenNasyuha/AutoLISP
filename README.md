@@ -41,8 +41,13 @@ AutoLISP/
 │           ├── Footer.js        # Sticky status bar & context-aware CSV export actions
 │           └── Modals.js        # SettingsModal, FeedbackModal, GuideModal & Toast
 ├── load-all.lsp                 # Master One-Click Loader (root entrypoint)
-├── LISPS/                       # Dedicated directory for all AutoLISP routines (25 commands + core kernel)
+├── LISPS/                       # Dedicated directory for all AutoLISP routines (32 command modules + 2 core kernels)
 │   ├── jrk-core.lsp             # Shared Civil AutoLISP kernel (wildcard escaper, 3-layer text, Shoelace WCS centroid, clipboard)
+│   ├── atj-core.lsp             # Shared JKR ATJ 2A/2B (2019) zero-TTF vector letter block & signboard engine
+│   ├── atjbatch.lsp             # ATJBATCH: Batch Excel/CSV signage schedule to CAD vector sign detail sheet + BQ area
+│   ├── atjfill.lsp              # ATJFILL: Edit & auto-resize ATJ signboards or fill legacy frames with vector lettering
+│   ├── atjsign.lsp              # ATJSIGN & ATJCALC: Interactive DCL JKR ATJ 2A/2B vector signboard generator & QA auditor
+│   ├── atjword.lsp              # ATJWORD & ATJGLYPHS: Zero-TTF ATJ 2A vector letter-block word placer & alphabet specimen
 │   ├── catchmentarea.lsp        # 4-corner catchment & roof ridge splitter
 │   ├── csvextract.lsp           # Round-trip CAD callout to Web Bridge schedule CSV extractor
 │   ├── csvupdate.lsp            # 5-column CSV injection & red/blue QA/QC verification
@@ -149,6 +154,12 @@ If you prefer loading individual scripts by name:
 
 | Command | File in `LISPS/` | Description | User Inputs / Triggers | Generated Output |
 | :--- | :--- | :--- | :--- | :--- |
+| `ATJBATCH` | [`atjbatch.lsp`](LISPS/atjbatch.lsp) | Batch CSV signage schedule to CAD grid | Import `.csv` (or export Template) $\rightarrow$ Grid cols $\rightarrow$ Origin | Multi-row Modelspace sheet of zero-TTF ATJ vector signboards + BQ m² summary |
+| `ATJCALC` | [`atjsign.lsp`](LISPS/atjsign.lsp) | ATJ 2A mosaic & ATJ 2B Appendix C auditor | Click ATJ sign or enter word + design speed | Exact mosaic $L$ & $H_m$ (mm), Appendix C min height & JKR compliance audit |
+| `ATJFILL` | [`atjfill.lsp`](LISPS/atjfill.lsp) | Smart sign editor & legacy frame filler | Click ATJ sign (or legacy frame/block) $\rightarrow$ Edit DCL | Auto-resizes ATJ signboard or centers vector lettering inside frame with overflow QA |
+| `ATJGLYPHS` | [`atjword.lsp`](LISPS/atjword.lsp) | Vector alphabet block specimen sheet | Pick Narrow/Normal $\rightarrow$ Pick origin | Full `A-Z`, `a-z`, `0-9` & punctuation vector block sheet (customizable via `BEDIT`) |
+| `ATJSIGN` | [`atjsign.lsp`](LISPS/atjsign.lsp) | Interactive DCL JKR ATJ 2A/2B sign maker | Choose 1 of 16 presets, speed, arrow, 1–5 lines $\rightarrow$ Pick pt | Rounded signboard, solid hatch, border, zero-TTF vector lettering & BQ area callout |
+| `ATJWORD` | [`atjword.lsp`](LISPS/atjword.lsp) | Zero-TTF ATJ 2A vector word placer | Style (`Narrow`/`Normal`), height $H$, colour, text $\rightarrow$ Pick pt | Exact ATJ 2A mosaic-spaced vector letter blocks + optional mosaic checking tiles |
 | `CATCHMENTAREA` | [`catchmentarea.lsp`](LISPS/catchmentarea.lsp) | 4-corner catchment & roof ridge divider | 4 Inner Pts $\rightarrow$ 4 Outer Pts $\rightarrow$ 2 Ridge Pts | 4 closed polylines on `CatchmentArea` + centered m² text |
 | `CSVEXTRACT` | [`csvextract.lsp`](LISPS/csvextract.lsp) | Round-trip CAD callout to CSV extractor | Pick Selection or Sample Layer $\rightarrow$ Save `.csv` | Clean schedule CSV (`ID,Size,Length,Gradient,GL,IL,Depth,Category`) |
 | `CSVUPDATE` | [`csvupdate.lsp`](LISPS/csvupdate.lsp) | Excel CSV smart data injection | Select 5-column CSV $\rightarrow$ Pick sample text layer | Injects Drain/Sewer data + draws red/blue QA/QC bounding boxes |
