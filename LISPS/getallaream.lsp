@@ -34,8 +34,8 @@
     (if undoStarted
       (progn
         (if (boundp 'command-s)
-          (vl-catch-all-apply '(lambda () (command-s "_.UNDO" "_End")))
-          (vl-catch-all-apply '(lambda () (command "_.UNDO" "_End")))
+          (vl-catch-all-apply 'command-s (list "_.UNDO" "_End"))
+          (vl-catch-all-apply 'command (list "_.UNDO" "_End"))
         )
         (setq undoStarted nil)
       )
@@ -157,7 +157,7 @@
                              (cons 1 txt)))
             (progn
               (setq tmpEnt (entlast))
-              (vl-catch-all-apply '(lambda () (command "_.COPYCLIP" tmpEnt "")))
+              (vl-catch-all-apply 'command (list "_.COPYCLIP" tmpEnt ""))
               (entdel tmpEnt)
               (setq ok T)
             )

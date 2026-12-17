@@ -30,7 +30,7 @@
 
   (defun *error* (msg)
     (if (and (boundp 'command-s) (> (getvar "CMDACTIVE") 0))
-      (vl-catch-all-apply '(lambda () (command-s)))
+      (vl-catch-all-apply 'command-s (list))
     )
     (mapcar '(lambda (v x) (if x (setvar v x))) sysVars sysVals)
     (if (and msg (not (member (strcase msg) '("CONSOLE BREAK" "FUNCTION CANCELLED" "QUIT / EXIT ABORT"))))
@@ -39,7 +39,7 @@
   )
 
   ;; =========================================================================
-  ;; 3. ZERO-PADDED FORMATTER & 4-LAYER CLIPBOARD INTEGRATION
+  ;; 3. ZERO-PADDED FORMATTER & HARDENED CLIPBOARD INTEGRATION
   ;; =========================================================================
   (defun fmt-dec (val dec / s dotPos fracLen)
     (if (boundp 'jrk:fmt-dec)
@@ -69,13 +69,11 @@
     )
   )
 
-  (defun copy-clip (txt / html pw clip ok tmpDir tmp fh wsh cmd pid safeTxt i ch tmpEnt)
+  (defun copy-clip (txt / html pw clip ok tmp fh wsh cmd)
     (if (boundp 'jrk:copy-clip)
       (jrk:copy-clip txt)
       (progn
         (setq ok nil)
-
-        ;; Layer 1: htmlfile COM ClipboardData
         (setq html (vl-catch-all-apply 'vlax-create-object (list "htmlfile")))
         (if (and html (not (vl-catch-all-error-p html)))
           (progn
@@ -93,14 +91,9 @@
             (vl-catch-all-apply 'vlax-release-object (list html))
           )
         )
-
-        ;; Layer 2: WScript.Shell synchronous clip.exe
         (if (not ok)
           (progn
-            (setq tmpDir (cond ((getenv "TEMP")) ((getenv "TMP")) ((getvar "TEMPPREFIX")) (".")))
-            (setq tmp (if (boundp 'vl-filename-mktemp)
-                        (vl-filename-mktemp "jrk_clip_" tmpDir ".txt")
-                        (strcat tmpDir "\\jrk_clip.txt")))
+            (setq tmp (vl-filename-mktemp "jrk_clip_" (getenv "TEMP") ".txt"))
             (if (and tmp (setq fh (open tmp "w")))
               (progn
                 (princ txt fh)
@@ -109,52 +102,16 @@
                 (setq wsh (vl-catch-all-apply 'vlax-create-object (list "WScript.Shell")))
                 (if (and wsh (not (vl-catch-all-error-p wsh)))
                   (progn
-                    (if (not (vl-catch-all-error-p (vl-catch-all-apply 'vlax-invoke (list wsh 'Run cmd 0 :vlax-true))))
-                      (setq ok T)
-                    )
+                    (vl-catch-all-apply 'vlax-invoke (list wsh 'Run cmd 0 :vlax-true))
                     (vl-catch-all-apply 'vlax-release-object (list wsh))
+                    (setq ok T)
                   )
                 )
-                (if (boundp 'vl-file-delete) (vl-file-delete tmp))
+                (vl-catch-all-apply 'vl-file-delete (list tmp))
               )
             )
           )
         )
-
-        ;; Layer 3: AutoCAD LT 2024+ & Windows 11 Safe startapp + clip.exe
-        (if (and (not ok) (boundp 'startapp))
-          (progn
-            (setq safeTxt "" i 1)
-            (while (<= i (strlen txt))
-              (setq ch (substr txt i 1))
-              (if (not (member ch '("\"" "&" "|" "<" ">" "^" "%")))
-                (setq safeTxt (strcat safeTxt ch))
-              )
-              (setq i (1+ i))
-            )
-            (setq pid (vl-catch-all-apply 'startapp
-                        (list "cmd.exe" (strcat "/c <nul set /p=\"" safeTxt "\" | clip"))))
-            (if (and pid (not (vl-catch-all-error-p pid)) (numberp pid) (> pid 0))
-              (setq ok T)
-            )
-          )
-        )
-
-        ;; Layer 4: Pure CAD Native _.COPYCLIP Fallback
-        (if (not ok)
-          (if (entmake (list '(0 . "TEXT")
-                             '(10 0.0 0.0 0.0)
-                             '(40 . 1.0)
-                             (cons 1 txt)))
-            (progn
-              (setq tmpEnt (entlast))
-              (vl-catch-all-apply '(lambda () (command "_.COPYCLIP" tmpEnt "")))
-              (entdel tmpEnt)
-              (setq ok T)
-            )
-          )
-        )
-
         ok
       )
     )
