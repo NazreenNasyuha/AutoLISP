@@ -3,7 +3,7 @@
 ;;; MODULE      : load-all.lsp
 ;;; COMMAND     : LOADALL
 ;;; DESCRIPTION : Dynamic Folder-Scanning Master Loader & Command Directory
-;;;               (Auto-loads jrk-core.lsp + ALL 25 *.lsp Command Modules)
+;;;               (Auto-loads jrk-core.lsp + ALL 28 *.lsp Command Modules)
 ;;; AUTHOR      : Professional Infrastructure CAD Automation
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD)
 ;;; ==========================================================================
@@ -38,6 +38,10 @@
           (strcat userProfile "\\Desktop\\AutoLISP 2.0\\LISP\\")
           (strcat userProfile "\\Desktop\\AutoLISP 2.0\\AutoLISP 2.0\\")
           (strcat userProfile "\\Desktop\\AutoLISP 2.0\\")
+          (strcat userProfile "\\Desktop\\AutoLISP\\LISPS\\")
+          (strcat userProfile "\\Desktop\\AutoLISP\\")
+          (strcat userProfile "\\Desktop\\AutoLISP 1.0\\LISPS\\")
+          (strcat userProfile "\\Desktop\\AutoLISP 1.0\\")
         )
         nil
       )
@@ -99,7 +103,7 @@
     )
   )
 
-  ;; Fallback list (Shared Core Kernel + All 25 Command Modules) if CAD Support Path is used without dir
+  ;; Fallback list (Shared Core Kernel + All 28 Command Modules) if CAD Support Path is used without dir
   (if (null files)
     (setq files '(
       "jrk-core.lsp"
@@ -118,6 +122,7 @@
       "guidemiddle.lsp"
       "guideoffset.lsp"
       "mathsim.lsp"
+      "mitsplat.lsp"
       "pipec.lsp"
       "pipechouse.lsp"
       "r180.lsp"
@@ -125,7 +130,9 @@
       "roadsec.lsp"
       "sewpipec.lsp"
       "sewsection.lsp"
+      "slp.lsp"
       "tbox.lsp"
+      "tmerge.lsp"
       "torient.lsp"
       "tseq.lsp"
     ))
@@ -153,7 +160,7 @@
   (setvar "CMDECHO" (if oldCmd oldCmd 1))
 
   ;; =========================================================================
-  ;; 4. SUMMARY BANNER & COMPLETE 25-COMMAND DIRECTORY
+  ;; 4. SUMMARY BANNER & COMPLETE 28-COMMAND DIRECTORY
   ;; =========================================================================
   (princ "\n================================================================")
   (princ "\n   CIVIL & INFRASTRUCTURE AUTOLISP AUTOMATION SUITE LOADED      ")
@@ -171,7 +178,7 @@
   (princ "\n  CSVUPDATE      Smart Excel CSV injector (Red Missing / Blue Dup)")
   (princ "\n  EPALINK        Auto-label & update EPANET pipes (Hex + L/Q/Vs/HL)")
   (princ "\n  EPANODE        Auto-label & update EPANET nodes (HSL, Q, RP)")
-  (princ "\n  EWFILL         Earthworks cut/fill hatch & slope tadpole generator")
+  (princ "\n  EWFILL         Earthwork & road proposed level gap interpolator")
   (princ "\n  GETALLAREAM    Batch sum multiple polylines into total m2 + label")
   (princ "\n  GETAREA        Extract polyline area (mm2 / m2 / ha / acres)")
   (princ "\n  GETAREAACRE    Extract polyline area in acres (ac) + centroid text")
@@ -181,14 +188,17 @@
   (princ "\n  GUIDEMIDDLE    4-corner road centerline generator with extension")
   (princ "\n  GUIDEOFFSET    Trace closed boundary and generate offset guide")
   (princ "\n  MATHSIM        In-place numerical math & level delta adjuster")
+  (princ "\n  MITSPLAT       MiTS earthwork platform generator (batch pockets)")
   (princ "\n  PIPEC          Road drain generator with sumps & SIL00.00 MLeader")
   (princ "\n  PIPECHOUSE     Residential drain generator with live 30m ruler")
   (princ "\n  R180           Universal 180-deg true-middle flipper (1-click/multi)")
   (princ "\n  REPSIM         Replace similar text + Canva/Word Style Painter")
-  (princ "\n  ROADSEC        Parametric JKR/MSMA road cross-section generator")
+  (princ "\n  ROADSEC        Automated road longitudinal section from polyline")
   (princ "\n  SEWPIPEC       Sewer network generator with manholes & MH MLeader")
   (princ "\n  SEWSECTION     Sewer longitudinal profile & schedule generator")
-  (princ "\n  TBOX           Dynamic text/MText frame & callout box generator")
+  (princ "\n  SLP            Slope semicircle layout generator (open & closed)")
+  (princ "\n  TBOX           Block counter with true size & circled numbering")
+  (princ "\n  TMERGE         High-speed split survey level text merger")
   (princ "\n  TORIENT        Universal orientation tool (Blocks/MText/Text/Lines)")
   (princ "\n  TSEQ           Smart discipline-aware ID sequencer (Drains & MHs)")
   (princ "\n================================================================")
