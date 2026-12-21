@@ -3,7 +3,7 @@
 ;;; MODULE      : load-all.lsp
 ;;; COMMAND     : LOADALL
 ;;; DESCRIPTION : Dynamic Folder-Scanning Master Loader & Command Directory
-;;;               (Auto-loads jrk-core.lsp, atj-core.lsp + ALL 32 Command Modules)
+;;;               (Auto-loads jrk-core.lsp, atj-core.lsp + ALL 35 Command Modules)
 ;;; AUTHOR      : Professional Infrastructure CAD Automation
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD)
 ;;; ==========================================================================
@@ -107,7 +107,7 @@
     )
   )
 
-  ;; Fallback list (Core Kernels + All 32 Command Modules) if CAD Support Path is used without dir
+  ;; Fallback list (Core Kernels + All 35 Command Modules) if CAD Support Path is used without dir
   (if (null files)
     (setq files '(
       "jrk-core.lsp"
@@ -135,11 +135,14 @@
       "pipec.lsp"
       "pipechouse.lsp"
       "r180.lsp"
+      "rebardim.lsp"
       "repsim.lsp"
       "roadsec.lsp"
+      "setout.lsp"
       "sewpipec.lsp"
       "sewsection.lsp"
       "slp.lsp"
+      "stairbar.lsp"
       "tbox.lsp"
       "tmerge.lsp"
       "torient.lsp"
@@ -207,11 +210,14 @@
   (princ "\n  PIPEC          Road drain generator with sumps & SIL00.00 MLeader")
   (princ "\n  PIPECHOUSE     Residential drain generator with live 30m ruler")
   (princ "\n  R180           Universal 180-deg true-middle flipper (1-click/multi)")
+  (princ "\n  REBARDIM       4-circle rebar X-spider detail callout (T10-300)")
   (princ "\n  REPSIM         Replace similar text + Canva/Word Style Painter")
   (princ "\n  ROADSEC        Automated road longitudinal section from polyline")
+  (princ "\n  SETOUT         Auto grid-to-column center setting-out dimensions")
   (princ "\n  SEWPIPEC       Sewer network generator with manholes & MH MLeader")
   (princ "\n  SEWSECTION     Sewer longitudinal profile & schedule generator")
   (princ "\n  SLP            Slope semicircle layout generator (open & closed)")
+  (princ "\n  STAIRBAR       Auto staircase rebar Rectangular Array along line")
   (princ "\n  TBOX           Block counter with true size & circled numbering")
   (princ "\n  TMERGE         High-speed split survey level text merger")
   (princ "\n  TORIENT        Universal orientation tool (Blocks/MText/Text/Lines)")

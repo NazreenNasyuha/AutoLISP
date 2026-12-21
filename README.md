@@ -41,7 +41,7 @@ AutoLISP/
 │           ├── Footer.js        # Sticky status bar & context-aware CSV export actions
 │           └── Modals.js        # SettingsModal, FeedbackModal, GuideModal & Toast
 ├── load-all.lsp                 # Master One-Click Loader (root entrypoint)
-├── LISPS/                       # Dedicated directory for all AutoLISP routines (32 command modules + 2 core kernels)
+├── LISPS/                       # Dedicated directory for all AutoLISP routines (35 command modules + 2 core kernels)
 │   ├── jrk-core.lsp             # Shared Civil AutoLISP kernel (wildcard escaper, 3-layer text, Shoelace WCS centroid, clipboard)
 │   ├── atj-core.lsp             # Shared JKR ATJ 2A/2B (2019) zero-TTF vector letter block & signboard engine
 │   ├── atjbatch.lsp             # ATJBATCH: Batch Excel/CSV signage schedule to CAD vector sign detail sheet + BQ area
@@ -66,10 +66,13 @@ AutoLISP/
 │   ├── pipec.lsp                # Road drainage generator (sumps, arrows, SIL leaders)
 │   ├── pipechouse.lsp           # Residential lot drain generator with live 30m ruler
 │   ├── r180.lsp                 # Single-click 180-degree entity flip about centroid
+│   ├── rebardim.lsp             # REBARDIM: 4-circle rebar X-spider detail callout generator (works on Rectangular Arrays!)
 │   ├── repsim.lsp               # Replace similar text + Canva/Word Style Painter
 │   ├── roadsec.lsp              # Parametric JKR/MSMA road longitudinal section generator
+│   ├── setout.lsp               # SETOUT: Auto grid-to-column center setting-out dimensioner (supports nested GRID blocks)
 │   ├── sewpipec.lsp             # Sewerage network generator (manholes, IL leaders)
 │   ├── sewsection.lsp           # Automated sewer longitudinal section generator
+│   ├── stairbar.lsp             # STAIRBAR: Staircase distribution rebar Rectangular Array generator along line/polyline
 │   ├── tbox.lsp                 # Dynamic text/MText frame & callout box generator
 │   ├── torient.lsp              # Universal orientation alignment tool (Blocks/MText/Text/Lines)
 │   └── tseq.lsp                 # Smart alphanumeric sequence renumbering engine
@@ -178,10 +181,13 @@ If you prefer loading individual scripts by name:
 | `PIPEC` | [`pipec.lsp`](LISPS/pipec.lsp) | Road drainage network generator | Pick Start Pt $\rightarrow$ Pick End Pt (with auto 30m splitting) | Centerline, R=600 sumps, flow arrows, pipe label, SIL Multileader |
 | `PIPECHOUSE` | [`pipechouse.lsp`](LISPS/pipechouse.lsp) | Residential lot drain generator | Pick Start Pt $\rightarrow$ Live 30m ruler $\rightarrow$ Pick End Pt | Lot drain lines, sumps, flow arrows & parametric callouts |
 | `R180` | [`r180.lsp`](LISPS/r180.lsp) | Single-click 180° in-place rotation | Click entity in continuous loop $\rightarrow$ Enter | Rotates entity 180° around true visual centroid |
+| `REBARDIM` | [`rebardim.lsp`](LISPS/rebardim.lsp) | 4-circle rebar X-spider detail callout | Click 4 rebar dots (even inside Arrays) $\rightarrow$ Pick leader pt $\rightarrow$ Label | 4 white outer rings, 2 trimmed X-diagonals, 3-grip Leader & green callout (`T10-300`) |
 | `REPSIM` | [`repsim.lsp`](LISPS/repsim.lsp) | Replace similar text + Style Painter | Pick target text $\rightarrow$ Optional donor style $\rightarrow$ Apply | Global/Layer search & replace + Canva/Word format painting |
 | `ROADSEC` | [`roadsec.lsp`](LISPS/roadsec.lsp) | Road longitudinal section generator | Select alignment polyline & level annotations | Scaled JKR/MSMA road longitudinal profile & datum band table |
+| `SETOUT` | [`setout.lsp`](LISPS/setout.lsp) | Auto grid-to-column center setting-out | Click Grid layer/block $\rightarrow$ Click Column layer $\rightarrow$ Window/All | Auto-searches nearest X/Y grids, finds column middle & places `Rotated Dimension`s clearing pilecaps |
 | `SEWPIPEC` | [`sewpipec.lsp`](LISPS/sewpipec.lsp) | Sewer reticulation network generator | Pick Start Pt $\rightarrow$ Pick End Pt (with auto 100m splitting) | Pipe line, R=750 manholes, flow arrows, VCP label, 4-line MH Multileader |
 | `SEWSECTION` | [`sewsection.lsp`](LISPS/sewsection.lsp) | Sewer longitudinal profile generator | Select Web Bridge CSV or Excel file $\rightarrow$ Pick insertion point | Scaled sewer longitudinal section with closed MH shafts & datum table |
+| `STAIRBAR` | [`stairbar.lsp`](LISPS/stairbar.lsp) | Staircase rebar Rectangular Array maker | Click rebar line/polyline segment $\rightarrow$ Click concrete side | Rotated `Array (Rectangular)` of solid rebar dots (`Rows=1`, `Col spacing=300`) |
 | `TBOX` | [`tbox.lsp`](LISPS/tbox.lsp) | Dynamic text callout box generator | Pick text entities $\rightarrow$ Configure offset & shape | Rotated rectangular/slot framing boxes around text/MText |
 | `TORIENT` | [`torient.lsp`](LISPS/torient.lsp) | Universal orientation alignment tool | Pick target entities $\rightarrow$ Pick reference alignment | Aligns blocks, text, MText, and lines to target angle/readability |
 | `TSEQ` | [`tseq.lsp`](LISPS/tseq.lsp) | Smart alphanumeric sequencer | Enter start sequence (e.g. `D1`, `MH01`) $\rightarrow$ Click labels | Replaces ID only, preserves width factor (`\W0.5;`) & multi-line formatting |
