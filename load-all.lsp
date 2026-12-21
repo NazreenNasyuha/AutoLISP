@@ -3,7 +3,7 @@
 ;;; MODULE      : load-all.lsp
 ;;; COMMAND     : LOADALL
 ;;; DESCRIPTION : Dynamic Folder-Scanning Master Loader & Command Directory
-;;;               (Auto-loads jrk-core.lsp, atj-core.lsp + ALL 35 Command Modules)
+;;;               (Auto-loads jrk-core.lsp, atj-glyphs.lsp, atj-core.lsp + ALL 35 Command Modules)
 ;;; AUTHOR      : Professional Infrastructure CAD Automation
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD)
 ;;; ==========================================================================
@@ -93,6 +93,7 @@
             '(lambda (x)
                (or (= (strcase x) "LOAD-ALL.LSP")
                    (= (strcase x) "JRK-CORE.LSP")
+                   (= (strcase x) "ATJ-GLYPHS.LSP")
                    (= (strcase x) "ATJ-CORE.LSP")))
             rawFiles)
           '<
@@ -100,6 +101,9 @@
       )
       (if (member "ATJ-CORE.LSP" (mapcar 'strcase rawFiles))
         (setq files (cons "atj-core.lsp" files))
+      )
+      (if (member "ATJ-GLYPHS.LSP" (mapcar 'strcase rawFiles))
+        (setq files (cons "atj-glyphs.lsp" files))
       )
       (if (member "JRK-CORE.LSP" (mapcar 'strcase rawFiles))
         (setq files (cons "jrk-core.lsp" files))
@@ -111,6 +115,7 @@
   (if (null files)
     (setq files '(
       "jrk-core.lsp"
+      "atj-glyphs.lsp"
       "atj-core.lsp"
       "atjbatch.lsp"
       "atjfill.lsp"

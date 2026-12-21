@@ -296,27 +296,40 @@
 )
 
 ;; ============================================================================
-;; COMMAND 2: ATJCALC - ATJ 2A Mosaic & ATJ 2B Appendix C QA/QC Auditor
+;; COMMAND 2: ATJCALC - Official JKR ATJ 2A Pages 97-100 Mosaic & App C Auditor
+;;   - Sign Mode : Click any ATJSIGN board -> prints full JKR step-by-step
+;;                 formula breakdown for each line + Appendix C check
+;;   - Word Mode : Enter any word/number (e.g. TAMPIN, Sepang, km, 23) ->
+;;                 prints exact JKR ATJ 2A pp. 97-100 calculation AND optionally
+;;                 drafts the complete Dimensioned Blue-Mosaic Calculation Sheet!
 ;; ============================================================================
-(defun c:atjcalc ( / *error* oldDyn mode sel ent xd outerEnt oxd presetId fontMode
-                     speedBand cway H lines l lw maxW Hm panW panH areaM2
-                     spNum hAppC hRec txt fIn hIn )
-  (setq oldDyn (getvar "DYNMODE"))
+(defun c:atjcalc ( / *error* oldCmd oldOs oldDyn mode sel ent xd outerEnt oxd presetId fontMode
+                     speedBand cway H lines l calc cLine panW panH areaM2
+                     spNum hAppC hRec txt fIn hIn drawAns ptSheet )
+  (setq oldCmd (getvar "CMDECHO")
+        oldOs  (getvar "OSMODE")
+        oldDyn (getvar "DYNMODE"))
 
   (defun *error* (msg)
     (if oldDyn (vl-catch-all-apply 'setvar (list "DYNMODE" oldDyn)))
+    (if oldOs  (setvar "OSMODE" oldOs))
+    (if oldCmd (setvar "CMDECHO" oldCmd))
+    (if (boundp 'command-s)
+      (vl-catch-all-apply '(lambda () (command-s "_.UNDO" "_End")))
+      (vl-catch-all-apply '(lambda () (command "_.UNDO" "_End")))
+    )
     (if (and msg (not (member (strcase msg) '("CONSOLE BREAK" "FUNCTION CANCELLED" "QUIT / EXIT ABORT"))))
       (princ (strcat "\n[ATJCALC] Error: " msg)))
     (princ)
   )
 
-  (if (not (boundp 'atj:calc-line-len))
+  (if (not (boundp 'atj:format-jkr-calc))
     (progn (princ "\n[ATJCALC] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
   )
 
-  (initget "Sign Text")
-  (setq mode (getkword "\nAudit mode [Sign (click ATJ sign) / Text (manual check)] <Sign>: "))
-  (if (null mode) (setq mode "Sign"))
+  (initget "Sign Word")
+  (setq mode (getkword "\nCalculation mode [Sign (audit ATJSIGN board) / Word (JKR pp.97-100 sample & detail sheet)] <Word>: "))
+  (if (null mode) (setq mode "Word"))
 
   (if (= (strcase mode) "SIGN")
     (progn
@@ -335,31 +348,30 @@
                     spNum     (cond ((= speedBand "60") 60.0) ((= speedBand "80") 80.0)
                                     ((= speedBand "90") 90.0) (t 110.0))
                     hAppC     (atj:calc-appendix-c spNum 1.5 6.6 15.0)
-                    hRec      (atj:get-speed-height speedBand cway presetId)
-                    Hm        (atj:calc-mosaic-height H))
+                    hRec      (atj:get-speed-height speedBand cway presetId))
               (princ "\n================================================================")
-              (princ "\n  ATJCALC - JKR ATJ 2A/2B SIGNBOARD QA/QC AUDIT REPORT          ")
+              (princ "\n  ATJCALC - JKR ATJ 2A/2B SIGNBOARD & MOSAIC CALCULATION AUDIT  ")
               (princ "\n================================================================")
               (princ (strcat "\n  Preset         : " (cadr (atj:get-preset presetId))))
-              (princ (strcat "\n  Lettering Mode : " fontMode " Vector Blocks | H = " (rtos H 2 1) " mm"))
-              (princ (strcat "\n  Mosaic Height  : Hm = " (rtos Hm 2 2) " mm (Rounded 5mm: "
-                             (rtos (atj:ceil-to Hm 5.0) 2 0) " mm)"))
               (princ (strcat "\n  Speed / Cway   : " speedBand " km/h (" cway ")"))
-              (princ (strcat "\n  Appendix C Min : " (rtos hAppC 2 1) " mm (t=1.5s, s=6.6m, d=15m)"))
-              (princ (strcat "\n  JKR Table Min  : " (rtos hRec 2 0) " mm -> "
-                             (if (>= H hRec) "PASS" "WARNING: BELOW JKR TABLE MINIMUM!")))
-              (princ "\n  --- Line-by-Line Exact Mosaic Word Lengths ---")
+              (princ (strcat "\n  Appendix C Min : " (rtos hAppC 2 1) " mm | JKR Table Min: "
+                             (rtos hRec 2 0) " mm -> "
+                             (if (>= H hRec) "PASS" "WARNING: BELOW JKR MINIMUM!")))
               (foreach l lines
-                (setq lw (atj:calc-line-len l H fontMode))
-                (princ (strcat "\n    \"" l "\" -> L = " (rtos lw 2 2)
-                               " mm (5mm ceil: " (rtos (atj:ceil-to lw 5.0) 2 0) " mm)"))
+                (princ "\n----------------------------------------------------------------")
+                (princ (strcat "\n  LINE: \"" l "\""))
+                (setq calc (atj:format-jkr-calc l H fontMode))
+                (foreach cLine (cdr (assoc "LINES" calc))
+                  (princ (strcat "\n    " cLine))
+                )
               )
               (if (setq panW (atj:poly-bbox outerEnt))
                 (progn
                   (setq panH   (- (cadadr panW) (cadar panW))
                         panW   (- (caadr panW) (caar panW))
                         areaM2 (/ (* panW panH) 1000000.0))
-                  (princ (strcat "\n  Panel Size     : " (rtos panW 2 0) " mm x "
+                  (princ "\n----------------------------------------------------------------")
+                  (princ (strcat "\n  Overall Panel  : " (rtos panW 2 0) " mm x "
                                  (rtos panH 2 0) " mm (" (rtos areaM2 2 3) " m2)"))
                 )
               )
@@ -368,44 +380,52 @@
             (princ "\n[ATJCALC] Could not locate sign metadata.")
           )
         )
-        (princ "\n[ATJCALC] Selected entity is not an ATJSIGN board. Try Text mode.")
+        (princ "\n[ATJCALC] Selected entity is not an ATJSIGN board. Use Word mode for standalone calculation.")
       )
     )
-    ;; Manual Text & Speed Check Mode
+    ;; Word / Sample Calculation Mode (Reproduces JKR ATJ 2A Pages 97-100!)
     (progn
       (initget "Narrow Normal")
-      (setq fIn (getkword "\nFont style [Narrow/Normal] <Narrow>: "))
+      (setq fIn (getkword "\nLetter type [Narrow (Ccrige) / Normal (Transport Heavy)] <Narrow>: "))
       (setq fontMode (if fIn (strcase fIn) "NARROW"))
-      (setq spNum (getreal "\nDesign speed limit in km/h <80>: "))
-      (if (or (null spNum) (<= spNum 0.0)) (setq spNum 80.0))
-      (setq hAppC (atj:calc-appendix-c spNum 1.5 6.6 15.0))
-      (setq hIn (getreal (strcat "\nLetter height H in mm (Appendix C min " (rtos hAppC 2 0) "mm) <250>: ")))
+      (setq hIn (getreal "\nHeight of letter H in mm <250>: "))
       (setq H (if (and hIn (> hIn 0.0)) (float hIn) 250.0))
 
       (if oldDyn (vl-catch-all-apply 'setvar (list "DYNMODE" 0)))
-      (setq txt (getstring T "\nEnter word or line to calculate exact ATJ 2A mosaic length: "))
+      (setq txt (getstring T "\nEnter word or number (e.g. TAMPIN, Sepang, km, 23): "))
       (if oldDyn (vl-catch-all-apply 'setvar (list "DYNMODE" oldDyn)))
 
       (setq txt (atj:clean-str txt))
       (if (/= txt "")
         (progn
-          (setq lw   (atj:calc-line-len txt H fontMode)
-                Hm   (atj:calc-mosaic-height H)
-                panW (atj:ceil-to (+ lw (* 1.5 H) 60.0) 10.0)
-                panH (atj:ceil-to (+ H (* 1.5 H) 60.0) 10.0))
+          (setq calc (atj:format-jkr-calc txt H fontMode))
           (princ "\n================================================================")
-          (princ "\n  ATJCALC - EXACT ATJ 2A MOSAIC & APPENDIX C CALCULATION        ")
+          (princ "\n  JKR ATJ 2A APPENDIX 2 - WORD FORMATION & MOSAIC CALCULATION   ")
           (princ "\n================================================================")
-          (princ (strcat "\n  Text             : \"" txt "\" (" fontMode ")"))
-          (princ (strcat "\n  Letter Height H  : " (rtos H 2 1) " mm"))
-          (princ (strcat "\n  Exact Length L   : " (rtos lw 2 2) " mm (5mm ceil: "
-                         (rtos (atj:ceil-to lw 5.0) 2 0) " mm)"))
-          (princ (strcat "\n  Mosaic Height Hm : " (rtos Hm 2 2) " mm (5mm ceil: "
-                         (rtos (atj:ceil-to Hm 5.0) 2 0) " mm)"))
-          (princ (strcat "\n  Appendix C @ " (rtos spNum 2 0) "km/h: Min H = " (rtos hAppC 2 1) " mm"))
-          (princ (strcat "\n  Est. 1-Line Panel: ~" (rtos panW 2 0) " x " (rtos panH 2 0)
-                         " mm (" (rtos (/ (* panW panH) 1000000.0) 2 3) " m2)"))
+          (foreach cLine (cdr (assoc "LINES" calc))
+            (princ (strcat "\n  " cLine))
+          )
           (princ "\n================================================================")
+
+          (initget "Yes No")
+          (setq drawAns (getkword "\nPlace JKR Dimensioned Mosaic Tile & Calculation Detail in CAD? [Yes/No] <Yes>: "))
+          (if (or (null drawAns) (= (strcase drawAns) "YES"))
+            (progn
+              (setq ptSheet (getpoint "\nPick insertion point for JKR Mosaic Calculation Sheet: "))
+              (if ptSheet
+                (progn
+                  (setvar "CMDECHO" 0)
+                  (vl-catch-all-apply '(lambda () (command "_.UNDO" "_Begin")))
+                  (setvar "OSMODE" 0)
+                  (atj:draw-jkr-calc-sheet ptSheet txt H fontMode)
+                  (vl-catch-all-apply '(lambda () (command "_.UNDO" "_End")))
+                  (setvar "OSMODE" oldOs)
+                  (setvar "CMDECHO" oldCmd)
+                  (princ "\n[ATJCALC] Drafted complete JKR Dimensioned Mosaic Tile & Calculation Detail Sheet.")
+                )
+              )
+            )
+          )
         )
       )
     )

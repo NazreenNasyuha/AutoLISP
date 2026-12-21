@@ -1,19 +1,36 @@
 ;;; ==========================================================================
-;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B Module)
+;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B v2.0)
 ;;; MODULE      : LISPS/atj-core.lsp
-;;; DESCRIPTION : Shared JKR ATJ 2A/85 & ATJ 2B/85 (Pindaan 2019) Vector
-;;;               Road Traffic Sign Engine:
-;;;                 - Exact ATJ 2A Appendix 2 Ccrige Narrow spacing tables
-;;;                 - Normal (Transport Heavy proportion) spacing tables
-;;;                 - Zero-TTF self-generating vector letter block library
-;;;                 - Exact mosaic word length & height calculators
-;;;                 - ATJ 2B Table 2.3 / ATJ 2A RM 5 / Appendix C speed sizing
-;;;                 - 16 standard JKR sign presets & rounded signboard builder
-;;;                 - XDATA sign metadata tagging for round-trip ATJFILL/ATJCALC
+;;; DESCRIPTION : Official JKR ATJ 2A/85 & ATJ 2B/85 (Pindaan 2019) Appendix 2
+;;;               (pp. 92-100) Solid-Filled Vector Road Traffic Sign Engine:
+;;;                 - Exact ATJ 2A pp. 95-96 Ccrige Narrow table (A-Z, a-z, 0-9)
+;;;                 - Complete ATJ 2E / Transport Heavy Normal table (A-Z, a-z, 0-9)
+;;;                 - Zero-TTF Solid-Filled JKR Vector Blocks (ATJ2_C_* / ATJ2_N_*)
+;;;                   with true counter holes & Mosaic-Tile Origin (0,0)
+;;;                 - Exact Mosaic-Tile stepping: L = { SW - (k1 + k2) } H
+;;;                   and Hm = Hu + H + Hb = (0.085 + 1.000 + 0.364) H = 1.449 H
+;;;                   with JKR "say 5mm" ceiling rounding
+;;;                 - Dimensioned JKR Mosaic Tile & Calculation Sheet drafter
+;;;                 - 16 standard JKR/LLM sign presets & XDATA round-trip editor
 ;;; COMPATIBILITY: AutoCAD 2018-2026, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD
 ;;; ==========================================================================
 
 (vl-load-com)
+
+;; Auto-load solid-filled JKR glyph contour database (atj-glyphs.lsp) if not yet in memory
+(if (not (boundp '*atj:jkr-glyphs*))
+  (progn
+    (cond
+      ((findfile "atj-glyphs.lsp") (load (findfile "atj-glyphs.lsp")))
+      ((and (findfile "load-all.lsp")
+            (findfile (strcat (vl-filename-directory (findfile "load-all.lsp")) "\\LISPS\\atj-glyphs.lsp")))
+       (load (strcat (vl-filename-directory (findfile "load-all.lsp")) "\\LISPS\\atj-glyphs.lsp")))
+      ((and (/= (getvar "DWGPREFIX") "")
+            (findfile (strcat (getvar "DWGPREFIX") "LISPS\\atj-glyphs.lsp")))
+       (load (strcat (getvar "DWGPREFIX") "LISPS\\atj-glyphs.lsp")))
+    )
+  )
+)
 
 ;; Register XDATA Application ID for smart sign editing & auditing
 (if (not (tblsearch "APPID" "JRK_ATJ_SIGN"))
@@ -21,14 +38,13 @@
 )
 
 ;; ============================================================================
-;; 1. EXACT ATJ 2A (PINDAAN 2019) APPENDIX 2 METRICS
-;;    Format: (char-code k1 k2 w1 W)
-;;    Source: ATJ 2A/85 (Pindaan 2019) pp. 95-96
+;; 1. EXACT ATJ 2A (PINDAAN 2019) APPENDIX 2 TABLES (PAGES 95-96)
+;;    Format: (ascii-code k1 k2 w1 W)
 ;; ============================================================================
 
 (setq *atj:narrow-table*
   '(
-    ;; Upper Case A-Z (ASCII 65-90)
+    ;; Upper Case A-Z - ATJ 2A Page 95 (Left Table)
     (65 0.061 0.061 0.594 0.715) ; A
     (66 0.133 0.085 0.521 0.739) ; B
     (67 0.073 0.061 0.582 0.715) ; C
@@ -56,7 +72,7 @@
     (89 0.061 0.061 0.594 0.715) ; Y
     (90 0.061 0.061 0.461 0.582) ; Z
 
-    ;; Lower Case a-z (ASCII 97-122)
+    ;; Lower Case a-z - ATJ 2A Page 95 (Right Table)
     (97  0.048 0.061 0.509 0.618) ; a
     (98  0.091 0.061 0.455 0.606) ; b
     (99  0.055 0.055 0.448 0.558) ; c
@@ -84,10 +100,9 @@
     (121 0.048 0.042 0.503 0.594) ; y
     (122 0.048 0.048 0.412 0.509) ; z
 
-    ;; Numerals 0-9 (ASCII 48-57; Note: '2' uses corrected sum 0.697 for exact non-overlap)
-    (48 0.073 0.073 0.594 0.739) ; 0
+    ;; Ccrige Narrow Numbers 1-9, 0 - ATJ 2A Page 96 (Exact JKR printed values!)
     (49 0.061 0.133 0.303 0.497) ; 1
-    (50 0.091 0.091 0.515 0.697) ; 2
+    (50 0.091 0.091 0.515 0.657) ; 2 (Exact printed W = 0.657 per ATJ 2A p. 96)
     (51 0.061 0.109 0.545 0.715) ; 3
     (52 0.042 0.091 0.594 0.727) ; 4
     (53 0.079 0.091 0.570 0.739) ; 5
@@ -95,13 +110,14 @@
     (55 0.061 0.073 0.455 0.588) ; 7
     (56 0.079 0.079 0.545 0.703) ; 8
     (57 0.073 0.085 0.558 0.715) ; 9
+    (48 0.073 0.073 0.594 0.739) ; 0
 
     ;; Standard Road Sign Punctuation
-    (45 0.080 0.080 0.380 0.540) ; - (dash)
-    (46 0.060 0.060 0.170 0.290) ; . (dot)
-    (47 0.060 0.060 0.420 0.540) ; / (slash)
-    (58 0.060 0.060 0.170 0.290) ; : (colon)
-    (44 0.060 0.060 0.180 0.300) ; , (comma)
+    (45 0.080 0.080 0.380 0.540) ; -
+    (46 0.060 0.060 0.170 0.290) ; .
+    (47 0.060 0.060 0.420 0.540) ; /
+    (58 0.060 0.060 0.170 0.290) ; :
+    (44 0.060 0.060 0.180 0.300) ; ,
     (40 0.060 0.060 0.260 0.380) ; (
     (41 0.060 0.060 0.260 0.380) ; )
     (38 0.060 0.060 0.580 0.700) ; &
@@ -109,20 +125,92 @@
   )
 )
 
-;; Exact ATJ 2A Worked-Example Overrides for Normal (Transport Heavy) pp. 98-100
-;; Remaining Normal glyphs scale proportionally by 1.33x width & 1.15x spacing
-(setq *atj:normal-exact*
+;; ============================================================================
+;; 1B. COMPLETE NORMAL LETTERINGS TABLE (Transport Heavy - ATJ 2E / ATJ 2A pp. 98-100)
+;;     Built on JKR's 1/165 master unit grid from official Transport Heavy tile
+;;     widths, with all ATJ 2A pp. 98-100 sample constants (Sepang, km, 23) exact!
+;; ============================================================================
+
+(setq *atj:normal-table*
   '(
-    (83  0.073 0.091 0.878 1.042) ; S (Sepang p.98)
-    (101 0.061 0.079 0.660 0.800) ; e
-    (112 0.109 0.061 0.691 0.861) ; p
-    (97  0.061 0.079 0.654 0.794) ; a
-    (110 0.115 0.115 0.612 0.842) ; n
-    (103 0.073 0.115 0.642 0.830) ; g
-    (107 0.097 0.036 0.673 0.806) ; k (km p.99)
-    (109 0.115 0.115 1.000 1.230) ; m
-    (50  0.036 0.109 0.703 0.848) ; 2 (23 p.100)
-    (51  0.073 0.121 0.739 0.933) ; 3
+    ;; Upper Case A-Z (Transport Heavy Normal)
+    (65 0.061 0.061 0.891 1.012) ; A (5.68 sw)
+    (66 0.145 0.097 0.800 1.042) ; B (5.84 sw)
+    (67 0.085 0.073 0.921 1.079) ; C (6.04 sw)
+    (68 0.145 0.085 0.842 1.073) ; D (6.00 sw)
+    (69 0.139 0.079 0.752 0.970) ; E (5.44 sw)
+    (70 0.139 0.061 0.667 0.867) ; F (4.84 sw)
+    (71 0.085 0.127 0.903 1.115) ; G (6.24 sw)
+    (72 0.145 0.145 0.842 1.133) ; H (6.36 sw)
+    (73 0.145 0.145 0.230 0.521) ; I (2.92 sw)
+    (74 0.048 0.139 0.491 0.679) ; J (3.80 sw)
+    (75 0.145 0.061 0.782 0.988) ; K (5.52 sw)
+    (76 0.145 0.061 0.636 0.842) ; L (4.72 sw)
+    (77 0.145 0.145 1.036 1.327) ; M (7.44 sw)
+    (78 0.145 0.145 0.909 1.200) ; N (6.72 sw)
+    (79 0.079 0.079 0.970 1.127) ; O (6.32 sw)
+    (80 0.139 0.061 0.758 0.958) ; P (5.36 sw)
+    (81 0.079 0.079 0.994 1.152) ; Q (6.44 sw)
+    (82 0.139 0.061 0.855 1.055) ; R (5.92 sw)
+    (83 0.073 0.091 0.878 1.042) ; S (Exact ATJ 2A Page 98: WS=1.042, k1=0.073)
+    (84 0.048 0.048 0.745 0.842) ; T (4.72 sw)
+    (85 0.145 0.145 0.830 1.121) ; U (6.28 sw)
+    (86 0.061 0.061 0.830 0.952) ; V (5.32 sw)
+    (87 0.061 0.061 1.255 1.376) ; W (7.72 sw)
+    (88 0.073 0.073 0.782 0.927) ; X (5.20 sw)
+    (89 0.067 0.067 0.782 0.915) ; Y (5.12 sw)
+    (90 0.073 0.073 0.703 0.848) ; Z (4.76 sw)
+
+    ;; Lower Case a-z (Transport Heavy Normal)
+    (97  0.061 0.079 0.654 0.794) ; a (Exact ATJ 2A Page 98: Wa=0.794)
+    (98  0.109 0.073 0.618 0.800) ; b (4.48 sw)
+    (99  0.067 0.067 0.630 0.764) ; c (4.28 sw)
+    (100 0.073 0.115 0.661 0.848) ; d (4.76 sw)
+    (101 0.061 0.079 0.660 0.800) ; e (Exact ATJ 2A Page 98: We=0.800)
+    (102 0.048 0.036 0.479 0.564) ; f (3.16 sw)
+    (103 0.073 0.115 0.642 0.830) ; g (Exact ATJ 2A Page 98: Wg=0.830, k2=0.115)
+    (104 0.109 0.109 0.630 0.848) ; h (4.76 sw)
+    (105 0.097 0.097 0.200 0.394) ; i (2.20 sw)
+    (106 0.036 0.109 0.364 0.509) ; j (2.84 sw)
+    (107 0.097 0.036 0.673 0.806) ; k (Exact ATJ 2A Page 99: Wk=0.806, k1=0.097)
+    (108 0.109 0.036 0.303 0.448) ; l (2.52 sw)
+    (109 0.115 0.115 1.000 1.230) ; m (Exact ATJ 2A Page 99: Wm=1.230, k2=0.115)
+    (110 0.115 0.115 0.612 0.842) ; n (Exact ATJ 2A Page 98: Wn=0.842)
+    (111 0.067 0.067 0.685 0.818) ; o (4.60 sw)
+    (112 0.109 0.061 0.691 0.861) ; p (Exact ATJ 2A Page 98: Wp=0.861)
+    (113 0.061 0.109 0.691 0.861) ; q (4.80 sw)
+    (114 0.109 0.061 0.618 0.788) ; r (4.40 sw)
+    (115 0.061 0.061 0.594 0.715) ; s (4.00 sw)
+    (116 0.048 0.036 0.515 0.600) ; t (3.36 sw)
+    (117 0.115 0.109 0.630 0.855) ; u (4.80 sw)
+    (118 0.061 0.061 0.642 0.764) ; v (4.28 sw)
+    (119 0.061 0.061 1.018 1.139) ; w (6.40 sw)
+    (120 0.061 0.061 0.667 0.788) ; x (4.40 sw)
+    (121 0.061 0.055 0.642 0.758) ; y (4.24 sw)
+    (122 0.061 0.061 0.545 0.667) ; z (3.72 sw)
+
+    ;; Normal Numerals 1-9, 0 (Transport Heavy Normal - ATJ 2A Page 100 exact!)
+    (49 0.073 0.145 0.364 0.582) ; 1 (3.36 sw)
+    (50 0.036 0.109 0.703 0.848) ; 2 (Exact ATJ 2A Page 100: W2=0.848, k1=0.036)
+    (51 0.073 0.121 0.739 0.933) ; 3 (Exact ATJ 2A Page 100: W3=0.933, k2=0.121)
+    (52 0.048 0.103 0.800 0.952) ; 4 (5.52 sw)
+    (53 0.085 0.103 0.709 0.897) ; 5 (5.20 sw)
+    (54 0.085 0.109 0.697 0.891) ; 6 (5.16 sw)
+    (55 0.067 0.079 0.594 0.739) ; 7 (4.28 sw)
+    (56 0.091 0.091 0.770 0.952) ; 8 (5.52 sw)
+    (57 0.085 0.103 0.703 0.891) ; 9 (5.16 sw)
+    (48 0.085 0.085 0.830 1.000) ; 0 (5.80 sw)
+
+    ;; Standard Road Sign Punctuation (Normal)
+    (45 0.091 0.091 0.485 0.667) ; -
+    (46 0.073 0.073 0.212 0.358) ; .
+    (47 0.073 0.073 0.515 0.661) ; /
+    (58 0.073 0.073 0.212 0.358) ; :
+    (44 0.073 0.073 0.224 0.370) ; ,
+    (40 0.073 0.073 0.321 0.467) ; (
+    (41 0.073 0.073 0.321 0.467) ; )
+    (38 0.073 0.073 0.739 0.885) ; &
+    (43 0.085 0.085 0.576 0.745) ; +
   )
 )
 
@@ -130,24 +218,20 @@
 ;; 2. COLOR PALETTE & 16 OFFICIAL JKR ATJ 2A/2B SIGN PRESETS
 ;; ============================================================================
 
-;; Returns (aci . truecolor) pair
 (defun atj:color-def (key)
   (cond
-    ((= key "BLUE")   (cons 5   19096))    ; RGB(0, 74, 152)   JKR Highway Blue
-    ((= key "GREEN")  (cons 3   31293))    ; RGB(0, 122, 61)   LLM/JKR Green
-    ((= key "RED")    (cons 1   13374487)) ; RGB(204, 20, 23)  JKR Red
-    ((= key "YELLOW") (cons 2   16763904)) ; RGB(255, 204, 0)  JKR Yellow
-    ((= key "BROWN")  (cons 34  7224086))  ; RGB(110, 59, 22)  JKR Heritage Brown
+    ((= key "BLUE")   (cons 5   19096))    ; RGB(0, 74, 152)    JKR Highway Blue
+    ((= key "MBLUE")  (cons 5   255))      ; RGB(0, 0, 255)     JKR Appendix 2 Mosaic Specimen Blue
+    ((= key "GREEN")  (cons 3   31293))    ; RGB(0, 122, 61)    LLM/JKR Green
+    ((= key "RED")    (cons 1   13374487)) ; RGB(204, 20, 23)   JKR Red
+    ((= key "YELLOW") (cons 2   16763904)) ; RGB(255, 204, 0)   JKR Yellow
+    ((= key "BROWN")  (cons 34  7224086))  ; RGB(110, 59, 22)   JKR Heritage Brown
     ((= key "WHITE")  (cons 7   16448250)) ; RGB(250, 250, 250) White
-    ((= key "BLACK")  (cons 250 1315860))  ; RGB(20, 20, 20)   Black
+    ((= key "BLACK")  (cons 250 1315860))  ; RGB(20, 20, 20)    Black
     (t                (cons 7   16448250))
   )
 )
 
-;; Preset structure:
-;; (id label fontMode bgColor textColor borderColor caseMode lineGapFactor cornerMode specNote)
-;; caseMode: "TITLE" (places/rivers), "UPPER" (messages), "KEEP" (preserve user)
-;; cornerMode: "FIXED40" (RM 5-7), "PCT2" (WD 51), "AUTO8" (1/8 lesser side max 300)
 (setq *atj:presets*
   '(
     ("GUIDE_BLUE"   "JKR Guide / Destination (White on Blue - Normal)"     "NORMAL" "BLUE"   "WHITE"  "WHITE"  "TITLE" 0.75 "AUTO8"   "ATJ 2B Guide | Normal | HIP")
@@ -178,76 +262,44 @@
 ;; 3. SPEED-BASED LETTER HEIGHT & APPENDIX C FORMULA (ATJ 2B Table 2.3 & App C)
 ;; ============================================================================
 
-;; speedBand: "60" (<=60), "80" (60-80), "90" (80-90), "110" (>90)
-;; cway: "SINGLE" or "MULTI"
-;; presetId: optional string (WD51_CAM caps at 250; RM5_MAND uses 450 for >90 MULTI)
 (defun atj:get-speed-height (speedBand cway presetId / sp multi)
-  (setq sp (strcase (if speedBand speedBand "80"))
+  (setq sp    (strcase (if speedBand speedBand "80"))
         multi (= (strcase (if cway cway "SINGLE")) "MULTI"))
   (cond
     ((= (strcase (if presetId presetId "")) "WD51_CAM")
      (cond ((or (= sp "60") (= sp "<=60")) 150.0)
            ((or (= sp "80") (= sp "60-80")) 200.0)
            (t 250.0)))
-    ((or (= sp "60") (= sp "<=60"))
-     (if multi 200.0 150.0))
-    ((or (= sp "80") (= sp "60-80"))
-     (if multi 250.0 200.0))
-    ((or (= sp "90") (= sp "80-90"))
-     (if multi 300.0 250.0))
-    (t ;; >90 km/h
-     (if (and multi (= (strcase (if presetId presetId "")) "RM5_MAND"))
-       450.0
-       400.0))
+    ((or (= sp "60") (= sp "<=60"))  (if multi 200.0 150.0))
+    ((or (= sp "80") (= sp "60-80")) (if multi 250.0 200.0))
+    ((or (= sp "90") (= sp "80-90")) (if multi 300.0 250.0))
+    (t (if (and multi (= (strcase (if presetId presetId "")) "RM5_MAND")) 450.0 400.0))
   )
 )
 
-;; ATJ 2B Appendix C analytical minimum letter height (mm):
-;; H = (2*t*V + 5.7*s) / (0.04*d)
-;; Default t=1.5s, s=6.6m, d=15m; speedKmh in km/h
 (defun atj:calc-appendix-c (speedKmh tSec sDist dRead / vMs)
   (setq vMs (/ (float speedKmh) 3.6))
   (/ (+ (* 2.0 tSec vMs) (* 5.7 sDist)) (* 0.04 dRead))
 )
 
 ;; ============================================================================
-;; 4. CHARACTER METRICS & WORD MOSAIC CALCULATOR
+;; 4. CHARACTER METRICS & EXACT JKR MOSAIC FORMULAE (ATJ 2A PAGES 97-100)
 ;; ============================================================================
 
 ;; Returns (k1 k2 w1 W) for ASCII code in fontMode ("NARROW" or "NORMAL")
-(defun atj:char-metrics (code fontMode / rec ex k1 k2 w1 W)
-  (setq fontMode (strcase (if fontMode fontMode "NARROW")))
-  (if (= fontMode "NORMAL")
+(defun atj:char-metrics (code fontMode / rec)
+  (if (= (strcase (if fontMode fontMode "NARROW")) "NORMAL")
     (progn
-      (setq ex (assoc code *atj:normal-exact*))
-      (if ex
-        (cdr ex)
-        (progn
-          (setq rec (assoc code *atj:narrow-table*))
-          (if rec
-            (progn
-              (setq k1 (* (nth 1 rec) 1.15)
-                    k2 (* (nth 2 rec) 1.15)
-                    w1 (* (nth 3 rec) 1.33)
-                    W  (+ k1 w1 k2))
-              (list k1 k2 w1 W)
-            )
-            (list 0.070 0.070 0.650 0.790) ; fallback glyph
-          )
-        )
-      )
+      (setq rec (assoc code *atj:normal-table*))
+      (if rec (cdr rec) '(0.073 0.073 0.654 0.800))
     )
     (progn
       (setq rec (assoc code *atj:narrow-table*))
-      (if rec
-        (cdr rec)
-        (list 0.060 0.060 0.500 0.620) ; fallback glyph
-      )
+      (if rec (cdr rec) '(0.061 0.061 0.500 0.622))
     )
   )
 )
 
-;; Trims leading/trailing whitespace & collapses multiple spaces
 (defun atj:clean-str (str / s)
   (setq s (if str (vl-string-trim " \t\r\n" str) ""))
   (while (vl-string-search "  " s)
@@ -256,7 +308,6 @@
   s
 )
 
-;; Splits string by delimiter char (e.g. " " or "|")
 (defun atj:split-str (str delim / pos out)
   (setq out nil)
   (if (and str (/= str ""))
@@ -271,26 +322,19 @@
   )
 )
 
-;; Formats text according to ATJ 2B Clause 1C.5.2 casing rules
-;; Preserves lowercase unit tokens ("km", "m", "km/j") in TITLE mode
 (defun atj:format-casing (str caseMode / words out w lw)
   (setq str (atj:clean-str str))
   (cond
     ((= str "") "")
     ((= (strcase caseMode) "UPPER") (strcase str))
     ((= (strcase caseMode) "TITLE")
-     (setq words (atj:split-str str " ")
-           out   "")
+     (setq words (atj:split-str str " ") out "")
      (foreach w words
        (setq lw (strcase w T))
        (setq w
          (cond
-           ((member lw '("km" "m" "km/j" "jln." "sg." "kg." "tmn."))
-            (if (member lw '("km" "m" "km/j"))
-              lw
-              (strcat (strcase (substr lw 1 1)) (substr lw 2))))
-           ((> (strlen lw) 1)
-            (strcat (strcase (substr lw 1 1)) (substr lw 2)))
+           ((member lw '("km" "m" "km/j")) lw)
+           ((> (strlen lw) 1) (strcat (strcase (substr lw 1 1)) (substr lw 2)))
            (t (strcase lw))
          )
        )
@@ -301,8 +345,8 @@
   )
 )
 
-;; Calculates exact ATJ 2A word length (mm) for a single word (no spaces)
-;; Formula: L = [Sum(W) - (k1_first + k2_last)] * H
+;; Exact ATJ 2A Word Length Formula (pp. 97-100):
+;;   L = { SW - (k1_first + k2_last) } * H
 (defun atj:calc-single-word-len (word H fontMode / n i code m sumW k1First k2Last)
   (setq n (strlen word))
   (if (= n 0)
@@ -322,15 +366,13 @@
   )
 )
 
-;; Calculates exact ATJ 2A line length (mm) for a multi-word line
-;; Word-to-word space = 1.0 * H (ATJ 2A RM 5-7 & WD 51)
+;; Multi-word line length (inter-word gap = 1.0 * H)
 (defun atj:calc-line-len (line H fontMode / words total w)
   (setq line (atj:clean-str line))
   (if (= line "")
     0.0
     (progn
-      (setq words (atj:split-str line " ")
-            total 0.0)
+      (setq words (atj:split-str line " ") total 0.0)
       (foreach w words
         (if (> total 0.0) (setq total (+ total (float H))))
         (setq total (+ total (atj:calc-single-word-len w H fontMode)))
@@ -340,35 +382,37 @@
   )
 )
 
-;; Calculates ATJ 2A Mosaic Height Hm = 1.449 * H
+;; Mosaic Height Formula (ATJ 2A pp. 97-100):
+;;   Hu = 0.085 H, Hb = 0.364 H, Hm = Hu + H + Hb = 1.449 H
 (defun atj:calc-mosaic-height (H)
   (* 1.449 (float H))
 )
 
-;; Rounds up to nearest multiple (e.g. 5 mm or 10 mm)
-(defun atj:ceil-to (val step / q)
-  (setq q (/ (float val) (float step)))
-  (if (> q (fix q))
-    (* (1+ (fix q)) (float step))
-    (* (fix q) (float step))
+;; General ceiling to step (floating-point safe: 456 -> 460, 455 -> 455, 962.25 -> 965)
+(defun atj:ceil-to (val step / q iq)
+  (if (<= (float val) 0.0)
+    0.0
+    (progn
+      (setq q  (/ (- (float val) 1e-7) (float step))
+            iq (fix q))
+      (* (if (> q iq) (1+ iq) iq) (float step))
+    )
   )
 )
 
+;; Official JKR "say ___ mm" 5mm rounding (Pages 97-100: 962.25->965, 1245.3->1250, 456->460, 406->410, 362.3->365)
+(defun atj:say-5mm (val)
+  (atj:ceil-to val 5.0)
+)
+
 ;; ============================================================================
-;; 5. ZERO-TTF SELF-GENERATING VECTOR LETTER BLOCK ENGINE
-;;    Case-safe AutoCAD block naming:
-;;      Uppercase A-Z : ATJ_C_UA .. ATJ_C_UZ  (or ATJ_N_UA .. ATJ_N_UZ)
-;;      Lowercase a-z : ATJ_C_LA .. ATJ_C_LZ  (or ATJ_N_LA .. ATJ_N_LZ)
-;;      Digits 0-9    : ATJ_C_D0 .. ATJ_C_D9  (or ATJ_N_D0 .. ATJ_N_D9)
-;;      Punctuation   : ATJ_C_DASH, DOT, SLASH, COLON, COMMA, LPAR, RPAR, AMP, PLUS
-;;    All geometry sits on Layer "0", Color BYBLOCK (62 . 0) with thick
-;;    LWPOLYLINE strokes in unit height H=1.0, spanning X=[0..w1], Y=[0..1.0].
-;;    NOTE: If your company already defines these blocks in a template DWG,
-;;    ATJ automatically uses your custom block definitions!
+;; 5. ZERO-TTF SOLID-FILLED JKR VECTOR LETTER BLOCK ENGINE (ATJ2_C_* / ATJ2_N_*)
+;;    Each block's origin (0,0,0) is (Mosaic Tile Left Edge = 0, Baseline = 0).
+;;    Inside the block, the solid-filled JKR glyph occupies X = [k1 .. k1+w1].
 ;; ============================================================================
 
 (defun atj:glyph-block-name (code fontMode / pfx ch)
-  (setq pfx (if (= (strcase fontMode) "NORMAL") "ATJ_N_" "ATJ_C_")
+  (setq pfx (if (= (strcase fontMode) "NORMAL") "ATJ2_N_" "ATJ2_C_")
         ch  (chr code))
   (cond
     ((and (>= code 65) (<= code 90))  (strcat pfx "U" ch))
@@ -387,511 +431,70 @@
   )
 )
 
-;; Helper: emits one LWPOLYLINE stroke inside an active BLOCK entmake
-;; pts: list of (x y) or (x y bulge)
-(defun atj:emit-stroke (pts closed sw / elist p b)
-  (setq elist
-    (list
-      '(0 . "LWPOLYLINE")
-      '(100 . "AcDbEntity")
-      '(8 . "0")
-      '(62 . 0) ; BYBLOCK so INSERT inherits any sign colour
-      '(100 . "AcDbPolyline")
-      (cons 90 (length pts))
-      (cons 70 (if closed 1 0))
-      (cons 43 (float sw))
-    )
-  )
-  (foreach p pts
-    (setq b (if (nth 2 p) (float (nth 2 p)) 0.0))
-    (setq elist
-      (append elist
-        (list
-          (list 10 (float (car p)) (float (cadr p)))
-          (cons 42 b)
+;; Emits all SOLID trapezoid fills + closed LWPOLYLINE outlines for ASCII code
+(defun atj:emit-jkr-solid-glyph (code k1 w1 / gRec loops quads q lp elist pt)
+  (setq gRec (if (boundp '*atj:jkr-glyphs*) (assoc code *atj:jkr-glyphs*) nil))
+  (if gRec
+    (progn
+      (setq loops (nth 1 gRec)
+            quads (nth 2 gRec))
+      ;; 1. Solid interior trapezoid strips (native DXF SOLID, BYBLOCK color, 100% transparent holes!)
+      (foreach q quads
+        (entmake
+          (list
+            '(0 . "SOLID")
+            '(100 . "AcDbEntity")
+            '(8 . "0")
+            '(62 . 0) ; BYBLOCK
+            '(100 . "AcDbTrace")
+            (list 10 (+ k1 (* (nth 0 q) w1)) (float (nth 1 q)) 0.0)
+            (list 11 (+ k1 (* (nth 2 q) w1)) (float (nth 3 q)) 0.0)
+            (list 12 (+ k1 (* (nth 4 q) w1)) (float (nth 5 q)) 0.0)
+            (list 13 (+ k1 (* (nth 6 q) w1)) (float (nth 7 q)) 0.0)
+          )
         )
+      )
+      ;; 2. Crisp closed zero-width LWPOLYLINE perimeter & counter outlines (for CNC/wireframe clarity)
+      (foreach lp loops
+        (setq elist
+          (list
+            '(0 . "LWPOLYLINE")
+            '(100 . "AcDbEntity")
+            '(8 . "0")
+            '(62 . 0) ; BYBLOCK
+            '(100 . "AcDbPolyline")
+            (cons 90 (length lp))
+            '(70 . 1)
+            '(43 . 0.0)
+          )
+        )
+        (foreach pt lp
+          (setq elist (append elist (list (list 10 (+ k1 (* (car pt) w1)) (float (cadr pt))))))
+        )
+        (entmake elist)
+      )
+    )
+    ;; Minimal rectangular fallback if an unknown ASCII char is typed
+    (entmake
+      (list
+        '(0 . "SOLID") '(100 . "AcDbEntity") '(8 . "0") '(62 . 0) '(100 . "AcDbTrace")
+        (list 10 k1 0.0 0.0) (list 11 (+ k1 w1) 0.0 0.0)
+        (list 12 k1 0.75 0.0) (list 13 (+ k1 w1) 0.75 0.0)
       )
     )
   )
-  (entmake elist)
 )
 
-;; Helper: safe closed stadium (rounded oval) centerline points
-(defun atj:stadium-pts (xL xR yB yT / r y1 y2)
-  (setq r (/ (- xR xL) 2.0))
-  (if (>= (* 2.0 r) (- yT yB))
-    (setq r (- (/ (- yT yB) 2.0) 0.002))
-  )
-  (if (< r 0.005) (setq r 0.005))
-  (setq y1 (+ yB r)
-        y2 (- yT r))
-  (list
-    (list xR y1 0.0)
-    (list xR y2 1.0)
-    (list xL y2 0.0)
-    (list xL y1 1.0)
-  )
-)
-
-;; Emits all vector strokes for ASCII code inside width w1, unit cap height 1.0
-;; Lowercase loop x-height = 0.75 (exact ATJ 2B Clause 1C.5.2 1-1/3 ratio)
-(defun atj:emit-glyph-strokes (code w1 fontMode / sw hw xL xR xM yB yT yM yX yD r r2 rx y1 y2 yc ymB ymT)
-  ;; Stroke width scales cleanly for Narrow vs Normal and lowercase
-  (setq sw (if (= (strcase fontMode) "NORMAL") 0.165 0.140))
-  (if (and (>= code 97) (<= code 122))
-    (setq sw (* sw 0.90))
-  )
-  (if (> sw (* w1 0.85)) (setq sw (* w1 0.85)))
-  (setq hw (/ sw 2.0)
-        xL hw
-        xR (max hw (- w1 hw))
-        xM (/ w1 2.0)
-        yB hw
-        yT (- 1.0 hw)
-        yM 0.50
-        yX (- 0.75 hw)      ; exact 0.75H lowercase loop top
-        yD (+ -0.25 hw)     ; descender bottom inside Hb=0.364H
-        r  (max 0.01 (min (/ (- xR xL) 2.0) 0.24))
-  )
-
-  (cond
-    ;; ================= UPPER CASE A-Z =================
-    ((= code 65) ; A
-     (atj:emit-stroke (list (list xL yB) (list xM yT) (list xR yB)) nil sw)
-     (atj:emit-stroke (list (list (+ xL (* 0.20 (- xR xL))) 0.34)
-                            (list (- xR (* 0.20 (- xR xL))) 0.34)) nil (* sw 0.92)))
-
-    ((= code 66) ; B
-     (setq ymT 0.53 r2 (min (- xR xL) (/ (- yT ymT) 2.0)))
-     (atj:emit-stroke (list (list xL yB) (list xL yT)) nil sw)
-     (atj:emit-stroke (list (list xL yT) (list (- xR r2) yT -1.0) (list (- xR r2) ymT) (list xL ymT)) nil sw)
-     (setq r2 (min (- xR xL) (/ (- ymT yB) 2.0)))
-     (atj:emit-stroke (list (list xL ymT) (list (- xR r2) ymT -1.0) (list (- xR r2) yB) (list xL yB)) nil sw))
-
-    ((= code 67) ; C
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yT yB) 2.2)))
-     (atj:emit-stroke
-       (list (list xR (- yT r2) 1.0)
-             (list xL (- yT r2) 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)) nil sw))
-
-    ((= code 68) ; D
-     (setq r2 (min (* 0.72 (- xR xL)) (/ (- yT yB) 2.1)))
-     (atj:emit-stroke
-       (list (list xL yB 0.0)
-             (list (- xR r2) yB 0.4142)
-             (list xR (+ yB r2) 0.0)
-             (list xR (- yT r2) 0.4142)
-             (list (- xR r2) yT 0.0)
-             (list xL yT 0.0)) T sw))
-
-    ((= code 69) ; E
-     (atj:emit-stroke (list (list xR yT) (list xL yT) (list xL yB) (list xR yB)) nil sw)
-     (atj:emit-stroke (list (list xL 0.52) (list (- xR (* 0.14 (- xR xL))) 0.52)) nil sw))
-
-    ((= code 70) ; F
-     (atj:emit-stroke (list (list xR yT) (list xL yT) (list xL yB)) nil sw)
-     (atj:emit-stroke (list (list xL 0.52) (list (- xR (* 0.14 (- xR xL))) 0.52)) nil sw))
-
-    ((= code 71) ; G
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yT yB) 2.2)))
-     (atj:emit-stroke
-       (list (list xR (- yT r2) 1.0)
-             (list xL (- yT r2) 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)
-             (list xR 0.48 0.0)
-             (list xM 0.48 0.0)) nil sw))
-
-    ((= code 72) ; H
-     (atj:emit-stroke (list (list xL yB) (list xL yT)) nil sw)
-     (atj:emit-stroke (list (list xR yB) (list xR yT)) nil sw)
-     (atj:emit-stroke (list (list xL 0.52) (list xR 0.52)) nil sw))
-
-    ((= code 73) ; I
-     (atj:emit-stroke (list (list xM yB) (list xM yT)) nil (min sw w1)))
-
-    ((= code 74) ; J
-     (setq r2 (min (/ (- xR xL) 2.0) 0.25))
-     (atj:emit-stroke
-       (list (list xR yT 0.0)
-             (list xR (+ yB r2) -1.0)
-             (list xL (+ yB r2) 0.0)) nil sw))
-
-    ((= code 75) ; K
-     (atj:emit-stroke (list (list xL yB) (list xL yT)) nil sw)
-     (atj:emit-stroke (list (list xR yT) (list xL 0.46)) nil sw)
-     (atj:emit-stroke (list (list (+ xL (* 0.34 (- xR xL))) 0.58) (list xR yB)) nil sw))
-
-    ((= code 76) ; L
-     (atj:emit-stroke (list (list xL yT) (list xL yB) (list xR yB)) nil sw))
-
-    ((= code 77) ; M
-     (atj:emit-stroke (list (list xL yB) (list xL yT) (list xM 0.32) (list xR yT) (list xR yB)) nil sw))
-
-    ((= code 78) ; N
-     (atj:emit-stroke (list (list xL yB) (list xL yT) (list xR yB) (list xR yT)) nil sw))
-
-    ((= code 79) ; O
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yT) T sw))
-
-    ((= code 80) ; P
-     (setq ymT 0.48 r2 (min (- xR xL) (/ (- yT ymT) 2.0)))
-     (atj:emit-stroke (list (list xL yB) (list xL yT)) nil sw)
-     (atj:emit-stroke (list (list xL yT) (list (- xR r2) yT -1.0) (list (- xR r2) ymT) (list xL ymT)) nil sw))
-
-    ((= code 81) ; Q
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yT) T sw)
-     (atj:emit-stroke (list (list (+ xM (* 0.08 (- xR xL))) 0.28)
-                            (list (+ xR (* 0.06 (- xR xL))) (- yB 0.04))) nil (* sw 0.90)))
-
-    ((= code 82) ; R
-     (setq ymT 0.48 r2 (min (- xR xL) (/ (- yT ymT) 2.0)))
-     (atj:emit-stroke (list (list xL yB) (list xL yT)) nil sw)
-     (atj:emit-stroke (list (list xL yT) (list (- xR r2) yT -1.0) (list (- xR r2) ymT) (list xL ymT)) nil sw)
-     (atj:emit-stroke (list (list (- xR (* 0.38 (- xR xL))) ymT) (list xR yB)) nil sw))
-
-    ((= code 83) ; S
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yT yB) 4.2)))
-     (atj:emit-stroke
-       (list (list xR (- yT r2) 1.0)
-             (list xL (- yT r2) 0.4142)
-             (list (+ xL r2) (- yT (* 2.0 r2)) 0.0)
-             (list (- xR r2) (+ yB (* 2.0 r2)) -0.4142)
-             (list xR (+ yB r2) -1.0)
-             (list xL (+ yB r2) 0.0)) nil sw))
-
-    ((= code 84) ; T
-     (atj:emit-stroke (list (list xL yT) (list xR yT)) nil sw)
-     (atj:emit-stroke (list (list xM yT) (list xM yB)) nil sw))
-
-    ((= code 85) ; U
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yT yB) 2.2)))
-     (atj:emit-stroke
-       (list (list xL yT 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)
-             (list xR yT 0.0)) nil sw))
-
-    ((= code 86) ; V
-     (atj:emit-stroke (list (list xL yT) (list xM yB) (list xR yT)) nil sw))
-
-    ((= code 87) ; W
-     (atj:emit-stroke
-       (list (list xL yT)
-             (list (+ xL (* 0.24 (- xR xL))) yB)
-             (list xM 0.62)
-             (list (- xR (* 0.24 (- xR xL))) yB)
-             (list xR yT)) nil sw))
-
-    ((= code 88) ; X
-     (atj:emit-stroke (list (list xL yT) (list xR yB)) nil sw)
-     (atj:emit-stroke (list (list xR yT) (list xL yB)) nil sw))
-
-    ((= code 89) ; Y
-     (atj:emit-stroke (list (list xL yT) (list xM 0.48) (list xR yT)) nil sw)
-     (atj:emit-stroke (list (list xM 0.48) (list xM yB)) nil sw))
-
-    ((= code 90) ; Z
-     (atj:emit-stroke (list (list xL yT) (list xR yT) (list xL yB) (list xR yB)) nil sw))
-
-    ;; ================= LOWER CASE a-z (x-height = 0.75) =================
-    ((= code 97) ; a
-     (setq r2 (min (/ (- xR xL) 2.0) 0.16))
-     (atj:emit-stroke
-       (list (list xL (- yX r2) -0.80)
-             (list xR (- yX r2) 0.0)
-             (list xR yB 0.0)) nil sw)
-     (atj:emit-stroke
-       (list (list xR 0.42 0.0)
-             (list (+ xL r2) 0.42 0.4142)
-             (list xL (+ yB r2) 0.4142)
-             (list (+ xL r2) yB 0.0)
-             (list xR yB 0.0)) nil sw))
-
-    ((= code 98) ; b
-     (atj:emit-stroke (list (list xL yT) (list xL yB)) nil sw)
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yX) T sw))
-
-    ((= code 99) ; c
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yX yB) 2.1)))
-     (atj:emit-stroke
-       (list (list xR (- yX r2) 1.0)
-             (list xL (- yX r2) 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)) nil sw))
-
-    ((= code 100) ; d
-     (atj:emit-stroke (list (list xR yT) (list xR yB)) nil sw)
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yX) T sw))
-
-    ((= code 101) ; e
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yX yB) 2.1)))
-     (atj:emit-stroke
-       (list (list xL 0.40 0.0)
-             (list xR 0.40 0.0)
-             (list xR (- yX r2) 1.0)
-             (list xL (- yX r2) 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)) nil sw))
-
-    ((= code 102) ; f
-     (setq r2 (min (/ (- xR xL) 2.0) 0.16))
-     (atj:emit-stroke
-       (list (list xR (- yT r2) 1.0)
-             (list xM (- yT r2) 0.0)
-             (list xM yB 0.0)) nil sw)
-     (atj:emit-stroke (list (list xL yX) (list xR yX)) nil sw))
-
-    ((= code 103) ; g
-     (setq r2 (min (/ (- xR xL) 2.0) 0.18))
-     (atj:emit-stroke (atj:stadium-pts xL xR 0.08 yX) T sw)
-     (atj:emit-stroke
-       (list (list xR yX 0.0)
-             (list xR (+ yD r2) -1.0)
-             (list xL (+ yD r2) 0.0)) nil sw))
-
-    ((= code 104) ; h
-     (setq r2 (min (/ (- xR xL) 2.0) 0.18))
-     (atj:emit-stroke (list (list xL yT) (list xL yB)) nil sw)
-     (atj:emit-stroke
-       (list (list xL (- yX r2) -1.0)
-             (list xR (- yX r2) 0.0)
-             (list xR yB 0.0)) nil sw))
-
-    ((= code 105) ; i
-     (atj:emit-stroke (list (list xM yX) (list xM yB)) nil (min sw w1))
-     (atj:emit-stroke (list (list xM (- yT 0.02)) (list xM (- yT 0.10))) nil (min sw w1)))
-
-    ((= code 106) ; j
-     (setq r2 (min (/ (- xR xL) 2.0) 0.15))
-     (atj:emit-stroke
-       (list (list xR yX 0.0)
-             (list xR (+ yD r2) -1.0)
-             (list xL (+ yD r2) 0.0)) nil sw)
-     (atj:emit-stroke (list (list xR (- yT 0.02)) (list xR (- yT 0.10))) nil sw))
-
-    ((= code 107) ; k
-     (atj:emit-stroke (list (list xL yT) (list xL yB)) nil sw)
-     (atj:emit-stroke (list (list xR yX) (list xL 0.34)) nil sw)
-     (atj:emit-stroke (list (list (+ xL (* 0.35 (- xR xL))) 0.44) (list xR yB)) nil sw))
-
-    ((= code 108) ; l
-     (setq r2 (min (/ (- xR xL) 2.0) 0.12))
-     (atj:emit-stroke
-       (list (list xL yT 0.0)
-             (list xL (+ yB r2) 0.4142)
-             (list (+ xL r2) yB 0.0)
-             (list xR yB 0.0)) nil sw))
-
-    ((= code 109) ; m
-     (setq r2 (min (/ (- xM xL) 2.0) 0.16))
-     (atj:emit-stroke (list (list xL yX) (list xL yB)) nil sw)
-     (atj:emit-stroke
-       (list (list xL (- yX r2) -1.0)
-             (list xM (- yX r2) 0.0)
-             (list xM yB 0.0)) nil sw)
-     (atj:emit-stroke
-       (list (list xM (- yX r2) -1.0)
-             (list xR (- yX r2) 0.0)
-             (list xR yB 0.0)) nil sw))
-
-    ((= code 110) ; n
-     (setq r2 (min (/ (- xR xL) 2.0) 0.18))
-     (atj:emit-stroke (list (list xL yX) (list xL yB)) nil sw)
-     (atj:emit-stroke
-       (list (list xL (- yX r2) -1.0)
-             (list xR (- yX r2) 0.0)
-             (list xR yB 0.0)) nil sw))
-
-    ((= code 111) ; o
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yX) T sw))
-
-    ((= code 112) ; p
-     (atj:emit-stroke (list (list xL yX) (list xL yD)) nil sw)
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yX) T sw))
-
-    ((= code 113) ; q
-     (atj:emit-stroke (list (list xR yX) (list xR yD)) nil sw)
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yX) T sw))
-
-    ((= code 114) ; r
-     (setq r2 (min (/ (- xR xL) 2.0) 0.16))
-     (atj:emit-stroke (list (list xL yX) (list xL yB)) nil sw)
-     (atj:emit-stroke (list (list xL (- yX r2) -0.80) (list xR (- yX (* 0.4 r2)))) nil sw))
-
-    ((= code 115) ; s
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yX yB) 4.2)))
-     (atj:emit-stroke
-       (list (list xR (- yX r2) 1.0)
-             (list xL (- yX r2) 0.4142)
-             (list (+ xL r2) (- yX (* 2.0 r2)) 0.0)
-             (list (- xR r2) (+ yB (* 2.0 r2)) -0.4142)
-             (list xR (+ yB r2) -1.0)
-             (list xL (+ yB r2) 0.0)) nil sw))
-
-    ((= code 116) ; t
-     (setq r2 (min (/ (- xR xM) 1.5) 0.14))
-     (atj:emit-stroke
-       (list (list xM (- yT 0.05) 0.0)
-             (list xM (+ yB r2) 0.4142)
-             (list (+ xM r2) yB 0.0)
-             (list xR yB 0.0)) nil sw)
-     (atj:emit-stroke (list (list xL yX) (list xR yX)) nil sw))
-
-    ((= code 117) ; u
-     (setq r2 (min (/ (- xR xL) 2.0) 0.18))
-     (atj:emit-stroke
-       (list (list xL yX 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)
-             (list xR yX 0.0)) nil sw)
-     (atj:emit-stroke (list (list xR (+ yB r2)) (list xR yB)) nil sw))
-
-    ((= code 118) ; v
-     (atj:emit-stroke (list (list xL yX) (list xM yB) (list xR yX)) nil sw))
-
-    ((= code 119) ; w
-     (atj:emit-stroke
-       (list (list xL yX)
-             (list (+ xL (* 0.25 (- xR xL))) yB)
-             (list xM (* 0.72 yX))
-             (list (- xR (* 0.25 (- xR xL))) yB)
-             (list xR yX)) nil sw))
-
-    ((= code 120) ; x
-     (atj:emit-stroke (list (list xL yX) (list xR yB)) nil sw)
-     (atj:emit-stroke (list (list xR yX) (list xL yB)) nil sw))
-
-    ((= code 121) ; y
-     (atj:emit-stroke (list (list xL yX) (list xM yB)) nil sw)
-     (atj:emit-stroke (list (list xR yX) (list (+ xL (* 0.15 (- xR xL))) yD)) nil sw))
-
-    ((= code 122) ; z
-     (atj:emit-stroke (list (list xL yX) (list xR yX) (list xL yB) (list xR yB)) nil sw))
-
-    ;; ================= NUMERALS 0-9 =================
-    ((= code 48) ; 0
-     (atj:emit-stroke (atj:stadium-pts xL xR yB yT) T sw))
-
-    ((= code 49) ; 1
-     (atj:emit-stroke (list (list xL (- yT 0.18)) (list xR yT) (list xR yB)) nil sw))
-
-    ((= code 50) ; 2
-     (setq r2 (min (/ (- xR xL) 2.0) 0.23))
-     (atj:emit-stroke
-       (list (list xL (- yT r2) -1.0)
-             (list xR (- yT r2) -0.25)
-             (list xL yB 0.0)
-             (list xR yB 0.0)) nil sw))
-
-    ((= code 51) ; 3
-     (setq r2 (min (/ (- xR xL) 2.0) (/ (- yT yB) 4.1)))
-     (atj:emit-stroke
-       (list (list xL (- yT r2) -1.0)
-             (list xR (- yT r2) -0.4142)
-             (list (- xR r2) 0.52 0.0)
-             (list xM 0.52 0.0)) nil sw)
-     (atj:emit-stroke
-       (list (list (- xR r2) 0.52 -0.4142)
-             (list xR (+ yB r2) -1.0)
-             (list xL (+ yB r2) 0.0)) nil sw))
-
-    ((= code 52) ; 4
-     (atj:emit-stroke
-       (list (list (- xR (* 0.20 (- xR xL))) yB)
-             (list (- xR (* 0.20 (- xR xL))) yT)
-             (list xL 0.34)
-             (list xR 0.34)) nil sw))
-
-    ((= code 53) ; 5
-     (setq r2 (min (/ (- xR xL) 2.0) 0.24))
-     (atj:emit-stroke
-       (list (list xR yT 0.0)
-             (list xL yT 0.0)
-             (list xL 0.56 0.0)
-             (list (- xR r2) 0.56 -0.4142)
-             (list xR (+ yB r2) -1.0)
-             (list xL (+ yB r2) 0.0)) nil sw))
-
-    ((= code 54) ; 6
-     (setq r2 (min (/ (- xR xL) 2.0) 0.23))
-     (atj:emit-stroke
-       (list (list xR (- yT r2) 1.0)
-             (list xL (- yT r2) 0.0)
-             (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)
-             (list xR 0.42 1.0)
-             (list xL 0.42 0.0)) nil sw))
-
-    ((= code 55) ; 7
-     (atj:emit-stroke (list (list xL yT) (list xR yT) (list (+ xL (* 0.28 (- xR xL))) yB)) nil sw))
-
-    ((= code 56) ; 8
-     (atj:emit-stroke (atj:stadium-pts (+ xL 0.02) (- xR 0.02) 0.50 yT) T sw)
-     (atj:emit-stroke (atj:stadium-pts xL xR yB 0.52) T sw))
-
-    ((= code 57) ; 9
-     (setq r2 (min (/ (- xR xL) 2.0) 0.23))
-     (atj:emit-stroke
-       (list (list xL (+ yB r2) 1.0)
-             (list xR (+ yB r2) 0.0)
-             (list xR (- yT r2) 1.0)
-             (list xL (- yT r2) 0.0)
-             (list xL 0.58 1.0)
-             (list xR 0.58 0.0)) nil sw))
-
-    ;; ================= PUNCTUATION =================
-    ((= code 45) ; -
-     (atj:emit-stroke (list (list xL 0.45) (list xR 0.45)) nil sw))
-
-    ((= code 46) ; .
-     (atj:emit-stroke (list (list xM yB) (list xM (+ yB 0.05))) nil (min sw w1)))
-
-    ((= code 47) ; /
-     (atj:emit-stroke (list (list xL yB) (list xR yT)) nil sw))
-
-    ((= code 58) ; :
-     (atj:emit-stroke (list (list xM 0.22) (list xM 0.28)) nil (min sw w1))
-     (atj:emit-stroke (list (list xM 0.62) (list xM 0.68)) nil (min sw w1)))
-
-    ((= code 44) ; ,
-     (atj:emit-stroke (list (list xM (+ yB 0.08)) (list (- xM 0.05) (- yB 0.12))) nil (min sw w1)))
-
-    ((= code 40) ; (
-     (atj:emit-stroke (list (list xR yT 0.40) (list xR yB 0.0)) nil sw))
-
-    ((= code 41) ; )
-     (atj:emit-stroke (list (list xL yT -0.40) (list xL yB 0.0)) nil sw))
-
-    ((= code 43) ; +
-     (atj:emit-stroke (list (list xL 0.48) (list xR 0.48)) nil sw)
-     (atj:emit-stroke (list (list xM 0.22) (list xM 0.74)) nil sw))
-
-    ((= code 38) ; &
-     (atj:emit-stroke
-       (list (list xR yB)
-             (list xL 0.68 -0.90)
-             (list (- xR (* 0.15 (- xR xL))) 0.68)
-             (list xL 0.24 0.90)
-             (list xR 0.42)) nil (* sw 0.90)))
-
-    ;; Fallback unknown char: clean outline box
-    (t
-     (atj:emit-stroke (list (list xL yB) (list xR yB) (list xR yT) (list xL yT)) T (* sw 0.7)))
-  )
-)
-
-;; Ensures vector letter block exists in current drawing; returns block name
-(defun atj:ensure-glyph-block (code fontMode / bname m w1)
+;; Ensures solid-filled JKR vector block exists in current DWG; returns block name
+(defun atj:ensure-glyph-block (code fontMode / bname m k1 w1)
   (setq bname (atj:glyph-block-name code fontMode))
   (if (not (tblsearch "BLOCK" bname))
     (progn
       (setq m  (atj:char-metrics code fontMode)
-            w1 (nth 2 m))
+            k1 (float (nth 0 m))
+            w1 (float (nth 2 m)))
       (entmake (list '(0 . "BLOCK") (cons 2 bname) '(70 . 0) '(10 0.0 0.0 0.0)))
-      (atj:emit-glyph-strokes code w1 fontMode)
+      (atj:emit-jkr-solid-glyph code k1 w1)
       (entmake '((0 . "ENDBLK")))
     )
   )
@@ -899,7 +502,7 @@
 )
 
 ;; ============================================================================
-;; 6. LAYER & ENTITY HELPERS
+;; 6. LAYER & XDATA HELPERS
 ;; ============================================================================
 
 (defun atj:ensure-layer (layName aci)
@@ -919,30 +522,416 @@
   layName
 )
 
-;; Safely sets Layer (DXF 8), ACI Color (DXF 62), and TrueColor (DXF 420)
 (defun atj:set-ent-layer-color (ent layName colPair / ed cleanEd)
   (if (and ent (setq ed (entget ent)))
     (progn
-      (setq cleanEd
-        (vl-remove-if
-          '(lambda (pair) (member (car pair) '(8 62 420)))
-          ed
-        )
+      (setq cleanEd (vl-remove-if '(lambda (pair) (member (car pair) '(8 62 420))) ed))
+      (entmod (append cleanEd (list (cons 8 layName) (cons 62 (car colPair)) (cons 420 (cdr colPair)))))
+    )
+  )
+)
+
+(defun atj:attach-xdata (ent payloadList / ed xd s)
+  (if (and ent (setq ed (entget ent)))
+    (progn
+      (setq xd (list "JRK_ATJ_SIGN"))
+      (foreach s payloadList
+        (setq xd (append xd (list (cons 1000 (if s s "")))))
       )
-      (entmod
-        (append cleanEd
-          (list
-            (cons 8 layName)
-            (cons 62 (car colPair))
-            (cons 420 (cdr colPair))
+      (entmod (append ed (list (list -3 xd))))
+    )
+  )
+)
+
+(defun atj:read-xdata (ent / ed xd app)
+  (if (and ent (setq ed (entget ent '("JRK_ATJ_SIGN"))))
+    (if (setq xd (cdr (assoc -3 ed)))
+      (if (setq app (assoc "JRK_ATJ_SIGN" xd))
+        (mapcar 'cdr (cdr app))
+      )
+    )
+  )
+)
+
+(defun atj:new-sign-id ()
+  (strcat "SIGN_" (rtos (getvar "DATE") 2 8) "_" (itoa (rem (fix (* 100000.0 (getvar "TDUSRTIMER"))) 99999)))
+)
+
+(defun atj:delete-sign-by-tag (tagId / ss i ent xd)
+  (if (and tagId (/= tagId ""))
+    (if (setq ss (ssget "_X" (list (list -3 '("JRK_ATJ_SIGN")))))
+      (progn
+        (setq i 0)
+        (while (< i (sslength ss))
+          (setq ent (ssname ss i)
+                xd  (atj:read-xdata ent))
+          (if (and xd (= (car xd) tagId))
+            (entdel ent)
           )
+          (setq i (1+ i))
         )
       )
     )
   )
 )
 
-;; Pre-calculates exact outer signboard dimensions (panW panH) without drawing
+(defun atj:find-sign-outer (tagId / ss i ent xd found)
+  (setq found nil)
+  (if (and tagId (/= tagId ""))
+    (if (setq ss (ssget "_X" (list (list -3 '("JRK_ATJ_SIGN")))))
+      (progn
+        (setq i 0)
+        (while (and (null found) (< i (sslength ss)))
+          (setq ent (ssname ss i)
+                xd  (atj:read-xdata ent))
+          (if (and xd (= (car xd) tagId) (= (cadr xd) "OUTER"))
+            (setq found ent)
+          )
+          (setq i (1+ i))
+        )
+      )
+    )
+  )
+  found
+)
+
+(defun atj:poly-bbox (ent / ed xs ys p)
+  (if (and ent (setq ed (entget ent)) (= (cdr (assoc 0 ed)) "LWPOLYLINE"))
+    (progn
+      (setq xs nil ys nil)
+      (foreach p ed
+        (if (= (car p) 10)
+          (setq xs (cons (cadr p) xs)
+                ys (cons (caddr p) ys))
+        )
+      )
+      (if (and xs ys)
+        (list (list (apply 'min xs) (apply 'min ys))
+              (list (apply 'max xs) (apply 'max ys)))
+      )
+    )
+  )
+)
+
+;; Helper: Draws a single JKR Mosaic Tile [tx0..tx1] x [ty0..ty1]
+;; mode: "BLUE" (solid blue tile + black frame, matching ATJ 2A pp. 92-98) or T (wireframe outline)
+(defun atj:draw-mosaic-tile (tx0 ty0 tx1 ty1 mode tagId / bCol fCol sEnt bEnt out)
+  (setq out nil)
+  (atj:ensure-layer "ATJ-MOSAIC" 8)
+  (if (= mode "BLUE")
+    (progn
+      (setq bCol (atj:color-def "BLUE")
+            fCol (atj:color-def "BLACK"))
+      (if (entmake
+            (list '(0 . "SOLID") '(100 . "AcDbEntity") '(8 . "ATJ-MOSAIC")
+                  (cons 62 (car bCol)) (cons 420 (cdr bCol)) '(100 . "AcDbTrace")
+                  (list 10 (float tx0) (float ty0) 0.0)
+                  (list 11 (float tx1) (float ty0) 0.0)
+                  (list 12 (float tx0) (float ty1) 0.0)
+                  (list 13 (float tx1) (float ty1) 0.0)))
+        (progn
+          (setq sEnt (entlast) out (cons sEnt out))
+          (if tagId (atj:attach-xdata sEnt (list tagId "MOSAIC_BG")))
+          (vl-catch-all-apply '(lambda () (command "_.DRAWORDER" sEnt "" "_B")))
+        )
+      )
+    )
+  )
+  (if (entmake
+        (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "ATJ-MOSAIC")
+              (cons 62 (if (= mode "BLUE") 7 8))
+              '(100 . "AcDbPolyline") '(90 . 4) '(70 . 1)
+              (list 10 (float tx0) (float ty0))
+              (list 10 (float tx1) (float ty0))
+              (list 10 (float tx1) (float ty1))
+              (list 10 (float tx0) (float ty1))))
+    (progn
+      (setq bEnt (entlast) out (cons bEnt out))
+      (if tagId (atj:attach-xdata bEnt (list tagId "MOSAIC")))
+    )
+  )
+  out
+)
+
+;; ============================================================================
+;; 7. EXACT JKR MOSAIC-TILE WORD & LINE PLACER (Stepping by W_i * H)
+;;    drawMosaic: nil (none), T (per-character wireframe tiles trimmed at ends),
+;;                "BLUE" (solid JKR blue per-character tiles trimmed at ends),
+;;                "FULLBLUE" (untrimmed full W_i*H blue tiles for ATJGLYPHS!)
+;; ============================================================================
+
+(defun atj:place-vector-line (line basePt H fontMode colorKey layName drawMosaic tagId
+                              / clean words totalLen curX baseY w n i code m1 m
+                                tileX tx0 tx1 mBoxY1 mBoxY2 bname colPair insEnt ents tEnts fullTiles)
+  (setq clean     (atj:clean-str line)
+        ents      nil
+        fullTiles (= drawMosaic "FULLBLUE"))
+  (if (= clean "")
+    (cons 0.0 nil)
+    (progn
+      (atj:ensure-layer layName 7)
+      (setq colPair  (atj:color-def colorKey)
+            totalLen (atj:calc-line-len clean H fontMode)
+            curX     (float (car basePt))
+            baseY    (float (cadr basePt))
+            mBoxY1   (- baseY (* 0.364 (float H))) ; -Hb
+            mBoxY2   (+ baseY (* 1.085 (float H))) ; H + Hu
+            words    (atj:split-str clean " "))
+
+      (foreach w words
+        (setq n (strlen w))
+        (if (> n 0)
+          (progn
+            (setq m1    (atj:char-metrics (ascii (substr w 1 1)) fontMode)
+                  ;; In FULLBLUE specimen mode, start at curX (untrimmed); in word mode, trim k1_first!
+                  tileX (if fullTiles curX (- curX (* (nth 0 m1) (float H))))
+                  i     1)
+            (while (<= i n)
+              (setq code  (ascii (substr w i 1))
+                    m     (atj:char-metrics code fontMode)
+                    bname (atj:ensure-glyph-block code fontMode))
+
+              ;; Optional per-character JKR Mosaic Tile (drawn BEFORE glyph so SOLID tile sits behind!)
+              (if drawMosaic
+                (progn
+                  (setq tx0 (if (and (not fullTiles) (= i 1))
+                              (+ tileX (* (nth 0 m) (float H)))
+                              tileX)
+                        tx1 (if (and (not fullTiles) (= i n))
+                              (+ tileX (* (- (nth 3 m) (nth 1 m)) (float H)))
+                              (+ tileX (* (nth 3 m) (float H))))
+                        tEnts (atj:draw-mosaic-tile
+                                tx0 mBoxY1 tx1 mBoxY2
+                                (if (or (= drawMosaic "BLUE") fullTiles) "BLUE" T)
+                                tagId)
+                        ents  (append tEnts ents))
+                )
+              )
+
+              ;; Place solid-filled JKR character block at exact tile origin (tileX, baseY)
+              (if (entmake
+                    (list
+                      '(0 . "INSERT")
+                      '(100 . "AcDbEntity")
+                      (cons 8 layName)
+                      (cons 62 (car colPair))
+                      (cons 420 (cdr colPair))
+                      '(100 . "AcDbBlockReference")
+                      (cons 2 bname)
+                      (list 10 tileX baseY 0.0)
+                      (cons 41 (float H))
+                      (cons 42 (float H))
+                      (cons 43 (float H))
+                      '(50 . 0.0)
+                    )
+                  )
+                (progn
+                  (setq insEnt (entlast)
+                        ents   (cons insEnt ents))
+                  (if tagId (atj:attach-xdata insEnt (list tagId "GLYPH")))
+                )
+              )
+
+              ;; Exact JKR ATJ 2A Mosaic Tile Stepping: advance by W_i * H
+              (setq tileX (+ tileX (* (nth 3 m) (float H)))
+                    i     (1+ i))
+            )
+            ;; Advance curX to exact trimmed word end + 1.0*H inter-word gap
+            (setq curX (+ (if fullTiles
+                            tileX
+                            (- tileX (* (nth 1 m) (float H))))
+                          (if fullTiles (* 0.35 (float H)) (float H))))
+          )
+        )
+      )
+      (cons totalLen ents)
+    )
+  )
+)
+
+;; ============================================================================
+;; 8. OFFICIAL JKR PAGES 97-100 STEP-BY-STEP CALCULATION & DETAIL SHEET DRAFTER
+;; ============================================================================
+
+;; Builds official JKR step-by-step calculation lines for a word/number (ATJ 2A pp. 97-100)
+;; Returns association list with "LINES" (list of strings), "L", "LSAY", "HM", "HMSAY", "SW", "K1", "K2"
+(defun atj:format-jkr-calc (word H fontMode / clean n i ch code m wTerms tStr sumW k1 k2 cFirst cLast
+                                              netFactor exactL sayL Hu Hb exactHm sayHm fLabel swJoin lines)
+  (setq clean (atj:clean-str word))
+  ;; Strip internal spaces if single-word formula requested; for multi-word, sum each word + 1.0H space
+  (if (= clean "") (setq clean "TAMPIN"))
+  (setq fLabel (if (= (strcase fontMode) "NORMAL") "NORMAL" "NARROW")
+        n      (strlen clean)
+        wTerms nil
+        sumW   0.0
+        i      1)
+  (while (<= i n)
+    (setq ch (substr clean i 1))
+    (if (= ch " ")
+      (setq wTerms (append wTerms (list "1.000"))
+            sumW   (+ sumW 1.000))
+      (progn
+        (setq code   (ascii ch)
+              m      (atj:char-metrics code fontMode)
+              wTerms (append wTerms (list (rtos (nth 3 m) 2 3)))
+              sumW   (+ sumW (nth 3 m)))
+        (if (= i 1) (setq k1 (nth 0 m) cFirst ch))
+        (if (= i n) (setq k2 (nth 1 m) cLast  ch))
+      )
+    )
+    (setq i (1+ i))
+  )
+  (if (null k1) (setq k1 0.0 cFirst ""))
+  (if (null k2) (setq k2 0.0 cLast  ""))
+
+  (setq swJoin "" i 0)
+  (foreach tStr wTerms
+    (setq swJoin (if (= swJoin "") tStr (strcat swJoin " + " tStr)))
+  )
+
+  (setq netFactor (- sumW (+ k1 k2))
+        exactL    (* netFactor (float H))
+        sayL      (atj:say-5mm exactL)
+        Hu        (* 0.085 (float H))
+        Hb        (* 0.364 (float H))
+        exactHm   (+ Hu (float H) Hb)
+        sayHm     (atj:say-5mm exactHm))
+
+  (setq lines
+    (list
+      (strcat "LETTER TYPE - " fLabel)
+      (strcat "HEIGHT OF LETTER : H = " (rtos H 2 0) " mm")
+      ""
+      "The above calculation is as follows:-"
+      "From formulae:-"
+      "L = { SW - (k1 + k2) } H"
+      (strcat "  k1 = Constant for first character '" cFirst "' = " (rtos k1 2 3))
+      (strcat "  k2 = Constant for last character  '" cLast  "' = " (rtos k2 2 3))
+      (strcat "  L  = { (" swJoin ") - (" (rtos k1 2 3) " + " (rtos k2 2 3) ") } x " (rtos H 2 0))
+      (strcat "     = { (" (rtos sumW 2 3) ") - (" (rtos (+ k1 k2) 2 3) ") } x " (rtos H 2 0))
+      (strcat "     = " (rtos netFactor 2 3) " x " (rtos H 2 0))
+      (strcat "     = " (rtos exactL 2 2) "   say " (rtos sayL 2 0) " mm")
+      ""
+      "To calculate height of mosaic ( Hm ) :-"
+      (strcat "  Hu = 0.085 H = " (rtos Hu 2 2) " mm")
+      (strcat "  Hb = 0.364 H = " (rtos Hb 2 2) " mm")
+      "  Hm = Hu + H + Hb"
+      (strcat "     = 0.085 (" (rtos H 2 0) ") + " (rtos H 2 0) " + 0.364 (" (rtos H 2 0) ")")
+      (strcat "     = " (rtos exactHm 2 1) "   say " (rtos sayHm 2 0) " mm")
+    )
+  )
+  (list (cons "LINES" lines)
+        (cons "L"     exactL)
+        (cons "LSAY"  sayL)
+        (cons "HM"    exactHm)
+        (cons "HMSAY" sayHm)
+        (cons "SW"    sumW)
+        (cons "K1"    k1)
+        (cons "K2"    k2))
+)
+
+;; Drafts the complete JKR ATJ 2A Page 97 / Page 98 Mosaic Calculation & Tile Detail Sheet in CAD!
+(defun atj:draw-jkr-calc-sheet (pt0 word H fontMode / clean calc lines s code1 m1 k1 k2 w1 W
+                                                      x0 y0 tileX tileY tx0 ty0 tx1 ty1
+                                                      lx0 lx1 ly0 ly1 bname mtStr mkDim)
+  (setq clean (atj:clean-str word))
+  (if (= clean "") (setq clean "TAMPIN"))
+  (setq calc  (atj:format-jkr-calc clean H fontMode)
+        lines (cdr (assoc "LINES" calc))
+        code1 (ascii (substr clean 1 1))
+        m1    (atj:char-metrics code1 fontMode)
+        k1    (nth 0 m1) k2 (nth 1 m1) w1 (nth 2 m1) W (nth 3 m1)
+        x0    (float (car pt0))
+        y0    (float (cadr pt0)))
+
+  (atj:ensure-layer "ATJ-SIGN-TEXT" 7)
+  (atj:ensure-layer "ATJ-SIGN-SPEC" 2)
+  (atj:ensure-layer "ATJ-MOSAIC"    8)
+
+  ;; Helper: places a clean linear Rotated Dimension with exact JKR symbolic label (or value)
+  (defun mkDim (p1 p2 dPt rot labelTxt)
+    (entmake
+      (list '(0 . "DIMENSION") '(100 . "AcDbEntity") '(8 . "ATJ-SIGN-SPEC")
+            '(100 . "AcDbDimension") '(210 0.0 0.0 1.0)
+            (cons 3 (getvar "DIMSTYLE"))
+            (list 10 (float (car dPt)) (float (cadr dPt)) 0.0)
+            '(70 . 32)
+            (cons 1 labelTxt)
+            '(100 . "AcDbAlignedDimension")
+            (list 13 (float (car p1)) (float (cadr p1)) 0.0)
+            (list 14 (float (car p2)) (float (cadr p2)) 0.0)
+            (cons 50 (float rot))
+            '(100 . "AcDbRotatedDimension")))
+  )
+
+  ;; 1. Top Row: Assembled Word inside JKR Blue Mosaic Tiles (with L and Hm dimensions!)
+  (atj:place-vector-line clean (list x0 y0) H fontMode "WHITE" "ATJ-SIGN-TEXT" "BLUE" nil)
+  (mkDim (list x0 (+ y0 (* 1.085 H)))
+         (list (+ x0 (cdr (assoc "L" calc))) (+ y0 (* 1.085 H)))
+         (list (+ x0 (* 0.5 (cdr (assoc "L" calc)))) (+ y0 (* 1.45 H)))
+         0.0
+         (strcat "L = " (rtos (cdr (assoc "L" calc)) 2 2) " (say " (rtos (cdr (assoc "LSAY" calc)) 2 0) " mm)"))
+  (mkDim (list x0 (- y0 (* 0.364 H)))
+         (list x0 (+ y0 (* 1.085 H)))
+         (list (- x0 (* 0.45 H)) (+ y0 (* 0.36 H)))
+         (/ pi 2.0)
+         (strcat "Hm = " (rtos (cdr (assoc "HM" calc)) 2 1) " (say " (rtos (cdr (assoc "HMSAY" calc)) 2 0) " mm)"))
+
+  ;; 2. Right Side: Single-Character JKR Dimensioned Mosaic Diagram (W, W1, k1, k2, H, Hu, Hb - like Page 97/98!)
+  (setq tileX (+ x0 (max (* 4.0 H) (+ (cdr (assoc "L" calc)) (* 1.8 H))))
+        tileY y0
+        tx0   tileX
+        tx1   (+ tileX (* W H))
+        ty0   (- tileY (* 0.364 H))
+        ty1   (+ tileY (* 1.085 H))
+        lx0   (+ tileX (* k1 H))
+        lx1   (+ lx0   (* w1 H))
+        ly0   tileY
+        ly1   (+ tileY H)
+        bname (atj:ensure-glyph-block code1 fontMode))
+
+  (atj:draw-mosaic-tile tx0 ty0 tx1 ty1 "BLUE" nil)
+  (entmake
+    (list '(0 . "INSERT") '(100 . "AcDbEntity") '(8 . "ATJ-SIGN-TEXT")
+          '(62 . 7) '(420 . 16448250) '(100 . "AcDbBlockReference")
+          (cons 2 bname) (list 10 tx0 tileY 0.0)
+          (cons 41 (float H)) (cons 42 (float H)) (cons 43 (float H)) '(50 . 0.0)))
+
+  ;; JKR Page 97/98 Symbolic + Numeric Dimensions around the First-Letter Mosaic Tile:
+  (mkDim (list lx0 ly1) (list lx1 ly1) (list (* 0.5 (+ lx0 lx1)) (+ ty1 (* 0.30 H))) 0.0
+         (strcat "W1=" (rtos (* w1 H) 2 1)))
+  (mkDim (list tx0 ty1) (list tx1 ty1) (list (* 0.5 (+ tx0 tx1)) (+ ty1 (* 0.62 H))) 0.0
+         (strcat "W=" (rtos (* W H) 2 1)))
+  (mkDim (list tx0 ty0) (list lx0 ty0) (list (* 0.5 (+ tx0 lx0)) (- ty0 (* 0.32 H))) 0.0
+         (strcat "k1=" (rtos (* k1 H) 2 1)))
+  (mkDim (list lx1 ty0) (list tx1 ty0) (list (* 0.5 (+ lx1 tx1)) (- ty0 (* 0.32 H))) 0.0
+         (strcat "k2=" (rtos (* k2 H) 2 1)))
+  (mkDim (list tx0 ly0) (list tx0 ly1) (list (- tx0 (* 0.38 H)) (* 0.5 (+ ly0 ly1))) (/ pi 2.0)
+         (strcat "H=" (rtos H 2 0)))
+  (mkDim (list tx1 ly1) (list tx1 ty1) (list (+ tx1 (* 0.38 H)) (* 0.5 (+ ly1 ty1))) (/ pi 2.0)
+         (strcat "Hu=" (rtos (* 0.085 H) 2 1)))
+  (mkDim (list tx1 ty0) (list tx1 ly0) (list (+ tx1 (* 0.38 H)) (* 0.5 (+ ty0 ly0))) (/ pi 2.0)
+         (strcat "Hb=" (rtos (* 0.364 H) 2 1)))
+
+  ;; 3. Below Word: Official JKR Step-by-Step Formula & Sample Calculation MTEXT
+  (setq mtStr "")
+  (foreach s lines
+    (setq mtStr (if (= mtStr "") s (strcat mtStr "\\P" s)))
+  )
+  (entmake
+    (list '(0 . "MTEXT") '(100 . "AcDbEntity") '(8 . "ATJ-SIGN-SPEC") '(62 . 7)
+          '(100 . "AcDbMText")
+          (list 10 x0 (- ty0 (* 0.65 H)) 0.0)
+          (cons 40 (max 35.0 (* 0.16 H)))
+          '(71 . 1) ; Top Left
+          (cons 1 mtStr)))
+  calc
+)
+
+;; ============================================================================
+;; 9. ROUNDED RECTANGLE, ARROW & FULL ATJ SIGNBOARD BUILDER
+;; ============================================================================
+
 (defun atj:calc-sign-dims (presetId rawLines H autoCase arrowDir
                            / preset fontMode caseMode gapF lines l cleanL
                              nLines idx lineH lw maxLineW totalTxtH
@@ -966,7 +955,8 @@
     (setq lineH     (if (and (= (strcase presetId) "WD46_AWAS") (> idx 0))
                       (* 0.75 (float H))
                       (float H))
-          lw        (atj:calc-line-len l lineH fontMode)
+          ;; Use JKR "say 5mm" rounded line length for generous compliant board width
+          lw        (atj:say-5mm (atj:calc-line-len l lineH fontMode))
           maxLineW  (max maxLineW lw)
           totalTxtH (+ totalTxtH lineH)
           idx       (1+ idx))
@@ -987,235 +977,29 @@
   (list panW panH)
 )
 
-;; Attaches XDATA ("JRK_ATJ_SIGN") to an entity
-;; payloadList: list of strings stored as DXF 1000
-(defun atj:attach-xdata (ent payloadList / ed xd s)
-  (if (and ent (setq ed (entget ent)))
-    (progn
-      (setq xd (list "JRK_ATJ_SIGN"))
-      (foreach s payloadList
-        (setq xd (append xd (list (cons 1000 (if s s "")))))
-      )
-      (entmod (append ed (list (list -3 xd))))
-    )
-  )
-)
-
-;; Reads XDATA ("JRK_ATJ_SIGN") string list from entity (or nil)
-(defun atj:read-xdata (ent / ed xd app)
-  (if (and ent (setq ed (entget ent '("JRK_ATJ_SIGN"))))
-    (if (setq xd (cdr (assoc -3 ed)))
-      (if (setq app (assoc "JRK_ATJ_SIGN" xd))
-        (mapcar 'cdr (cdr app))
-      )
-    )
-  )
-)
-
-;; Generates a compact unique sign tag ID
-(defun atj:new-sign-id ()
-  (strcat "SIGN_" (rtos (getvar "DATE") 2 8) "_" (itoa (rem (fix (* 100000.0 (getvar "TDUSRTIMER"))) 99999)))
-)
-
-;; Deletes all entities belonging to a sign tag ID
-(defun atj:delete-sign-by-tag (tagId / ss i ent xd)
-  (if (and tagId (/= tagId ""))
-    (if (setq ss (ssget "_X" (list (list -3 '("JRK_ATJ_SIGN")))))
-      (progn
-        (setq i 0)
-        (while (< i (sslength ss))
-          (setq ent (ssname ss i)
-                xd  (atj:read-xdata ent))
-          (if (and xd (= (car xd) tagId))
-            (entdel ent)
-          )
-          (setq i (1+ i))
-        )
-      )
-    )
-  )
-)
-
-;; Finds the OUTER signboard entity for a given sign tag ID
-(defun atj:find-sign-outer (tagId / ss i ent xd found)
-  (setq found nil)
-  (if (and tagId (/= tagId ""))
-    (if (setq ss (ssget "_X" (list (list -3 '("JRK_ATJ_SIGN")))))
-      (progn
-        (setq i 0)
-        (while (and (null found) (< i (sslength ss)))
-          (setq ent (ssname ss i)
-                xd  (atj:read-xdata ent))
-          (if (and xd (= (car xd) tagId) (= (cadr xd) "OUTER"))
-            (setq found ent)
-          )
-          (setq i (1+ i))
-        )
-      )
-    )
-  )
-  found
-)
-
-;; Pure-DXF 2D bounding box for LWPOLYLINE (100% AutoCAD LT safe, no COM required)
-;; Returns (list (list minX minY) (list maxX maxY)) or nil
-(defun atj:poly-bbox (ent / ed xs ys p)
-  (if (and ent (setq ed (entget ent)) (= (cdr (assoc 0 ed)) "LWPOLYLINE"))
-    (progn
-      (setq xs nil ys nil)
-      (foreach p ed
-        (if (= (car p) 10)
-          (setq xs (cons (cadr p) xs)
-                ys (cons (caddr p) ys))
-        )
-      )
-      (if (and xs ys)
-        (list (list (apply 'min xs) (apply 'min ys))
-              (list (apply 'max xs) (apply 'max ys)))
-      )
-    )
-  )
-)
-
-;; Ensures atj-core helper autoload message
-(defun atj:ensure-core-loaded () T)
-
-;; ============================================================================
-;; 7. VECTOR WORD & LINE PLACER (Exact ATJ 2A Mosaic Stepping)
-;; ============================================================================
-
-;; Places a single multi-word line of vector letter blocks at basePt (left-bottom of line)
-;; align: "LEFT", "CENTER", "RIGHT"
-;; Returns (lineLen . listOfCreatedEntities)
-(defun atj:place-vector-line (line basePt H fontMode colorKey layName drawMosaic tagId
-                              / clean words totalLen curX baseY w n i code m nextCode nextM
-                                bname colPair insEnt ents mBoxY1 mBoxY2 wStartX wLen)
-  (setq clean (atj:clean-str line)
-        ents  nil)
-  (if (= clean "")
-    (cons 0.0 nil)
-    (progn
-      (atj:ensure-layer layName 7)
-      (setq colPair  (atj:color-def colorKey)
-            totalLen (atj:calc-line-len clean H fontMode)
-            curX     (float (car basePt))
-            baseY    (float (cadr basePt))
-            words    (atj:split-str clean " "))
-
-      (foreach w words
-        (setq wStartX curX
-              n       (strlen w)
-              i       1)
-        (while (<= i n)
-          (setq code  (ascii (substr w i 1))
-                m     (atj:char-metrics code fontMode)
-                bname (atj:ensure-glyph-block code fontMode))
-          (if (entmake
-                (list
-                  '(0 . "INSERT")
-                  '(100 . "AcDbEntity")
-                  (cons 8 layName)
-                  (cons 62 (car colPair))
-                  (cons 420 (cdr colPair))
-                  '(100 . "AcDbBlockReference")
-                  (cons 2 bname)
-                  (list 10 curX baseY 0.0)
-                  (cons 41 (float H))
-                  (cons 42 (float H))
-                  (cons 43 (float H))
-                  '(50 . 0.0)
-                )
-              )
-            (progn
-              (setq insEnt (entlast)
-                    ents   (cons insEnt ents))
-              (if tagId (atj:attach-xdata insEnt (list tagId "GLYPH")))
-            )
-          )
-          ;; Exact ATJ 2A stepping: advance by (w1_i + k2_i + k1_{i+1}) * H
-          (if (< i n)
-            (progn
-              (setq nextCode (ascii (substr w (1+ i) 1))
-                    nextM    (atj:char-metrics nextCode fontMode)
-                    curX     (+ curX (* (+ (nth 2 m) (nth 1 m) (nth 0 nextM)) (float H))))
-            )
-            (setq curX (+ curX (* (nth 2 m) (float H))))
-          )
-          (setq i (1+ i))
-        )
-
-        ;; Optional ATJ 2A mosaic bounding frame (Hu=0.085H, Hb=0.364H -> Hm=1.449H)
-        (if drawMosaic
-          (progn
-            (atj:ensure-layer "ATJ-MOSAIC" 8)
-            (setq mBoxY1 (- baseY (* 0.364 (float H)))
-                  mBoxY2 (+ baseY (* 1.085 (float H))))
-            (if (entmake
-                  (list
-                    '(0 . "LWPOLYLINE")
-                    '(100 . "AcDbEntity")
-                    '(8 . "ATJ-MOSAIC")
-                    '(62 . 8)
-                    '(100 . "AcDbPolyline")
-                    '(90 . 4)
-                    '(70 . 1)
-                    (list 10 wStartX mBoxY1)
-                    (list 10 curX    mBoxY1)
-                    (list 10 curX    mBoxY2)
-                    (list 10 wStartX mBoxY2)
-                  )
-                )
-              (progn
-                (setq ents (cons (entlast) ents))
-                (if tagId (atj:attach-xdata (entlast) (list tagId "MOSAIC")))
-              )
-            )
-          )
-        )
-        ;; Add exact 1.0*H inter-word gap before next word
-        (setq curX (+ curX (float H)))
-      )
-      (cons totalLen ents)
-    )
-  )
-)
-
-;; ============================================================================
-;; 8. ROUNDED RECTANGLE, ARROW & FULL ATJ SIGNBOARD BUILDER
-;; ============================================================================
-
-;; Draws a rounded-corner rectangle LWPOLYLINE (x0,y0 bottom-left, width W, height H, corner radius R)
 (defun atj:make-rounded-rect (x0 y0 W H R layName colPair strokeW / x1 y1 b elist)
-  (setq R (max 1.0 (min (float R) (* 0.45 (min (float W) (float H)))))
+  (setq R  (max 1.0 (min (float R) (* 0.45 (min (float W) (float H)))))
         x0 (float x0) y0 (float y0)
         x1 (+ x0 (float W)) y1 (+ y0 (float H))
-        b  0.41421356) ; tan(22.5 deg) = exact 90-deg CCW fillet arc
+        b  0.41421356)
   (setq elist
     (list
-      '(0 . "LWPOLYLINE")
-      '(100 . "AcDbEntity")
-      (cons 8 layName)
-      (cons 62 (car colPair))
-      (cons 420 (cdr colPair))
-      '(100 . "AcDbPolyline")
-      '(90 . 8)
-      '(70 . 1)
-      (cons 43 (float strokeW))
-      (list 10 (+ x0 R) y0)       '(42 . 0.0)
-      (list 10 (- x1 R) y0)       (cons 42 b)
-      (list 10 x1 (+ y0 R))       '(42 . 0.0)
-      (list 10 x1 (- y1 R))       (cons 42 b)
-      (list 10 (- x1 R) y1)       '(42 . 0.0)
-      (list 10 (+ x0 R) y1)       (cons 42 b)
-      (list 10 x0 (- y1 R))       '(42 . 0.0)
-      (list 10 x0 (+ y0 R))       (cons 42 b)
+      '(0 . "LWPOLYLINE") '(100 . "AcDbEntity")
+      (cons 8 layName) (cons 62 (car colPair)) (cons 420 (cdr colPair))
+      '(100 . "AcDbPolyline") '(90 . 8) '(70 . 1) (cons 43 (float strokeW))
+      (list 10 (+ x0 R) y0) '(42 . 0.0)
+      (list 10 (- x1 R) y0) (cons 42 b)
+      (list 10 x1 (+ y0 R)) '(42 . 0.0)
+      (list 10 x1 (- y1 R)) (cons 42 b)
+      (list 10 (- x1 R) y1) '(42 . 0.0)
+      (list 10 (+ x0 R) y1) (cons 42 b)
+      (list 10 x0 (- y1 R)) '(42 . 0.0)
+      (list 10 x0 (+ y0 R)) (cons 42 b)
     )
   )
   (if (entmake elist) (entlast) nil)
 )
 
-;; Draws a clean ATJ directional arrow vector polygon centered at (cx, cy) scaled to sz
-;; dir: "LEFT", "RIGHT", "UP"
 (defun atj:make-arrow (cx cy sz dir layName colPair tagId / s pts p elist ent hEnt)
   (setq s (/ (float sz) 2.0))
   (setq pts
@@ -1240,7 +1024,7 @@
              (list (+ cx (* 0.30 s)) (+ cy (* 0.22 s)))
              (list (- cx (* 0.25 s)) (+ cy (* 0.72 s)))
              (list (+ cx (* 0.10 s)) (+ cy (* 0.72 s)))))
-      (t ; UP
+      (t
        (list (list cx (+ cy s))
              (list (- cx (* 0.72 s)) (+ cy (* 0.10 s)))
              (list (- cx (* 0.72 s)) (- cy (* 0.25 s)))
@@ -1276,22 +1060,19 @@
   )
 )
 
-;; Builds a complete ATJ 2A/2B Signboard at insertion point pt0 (bottom-left of outer board)
-;; Returns association list: (("TAG" . tagId) ("WIDTH" . panW) ("HEIGHT" . panH) ("AREA" . areaM2) ("OUTER" . outerEnt))
 (defun atj:build-signboard
   (pt0 presetId rawLines H speedBand cway autoCase arrowDir addSpec signRef
    / preset fontMode bgKey txtKey brdKey caseMode gapF cornerMode specNote
-     lines l cleanL maxLineW lineWidths lw nLines i lineH lineHs totalTxtH
+     lines l cleanL maxLineW lineWidths lw nLines idx lineH lineHs totalTxtH
      marginX marginY lineGap arrowPad innerW innerH Lmax B C R panW panH
      x0 y0 bgCol txtCol brdCol outerEnt borderEnt hatchEnt tagId
-     curY lStartX areaM2 specText specEnt oldOs oldCmd oldLay idx)
+     curY lStartX areaM2 specText specEnt oldOs oldCmd)
 
   (setq oldOs  (getvar "OSMODE")
         oldCmd (getvar "CMDECHO"))
   (setvar "OSMODE" 0)
   (setvar "CMDECHO" 0)
 
-  ;; Resolve preset & AWAS safety rule (ATJ 2A: AWAS must use White on Red)
   (setq preset     (atj:get-preset presetId)
         fontMode   (nth 2 preset)
         bgKey      (nth 3 preset)
@@ -1300,10 +1081,9 @@
         caseMode   (if autoCase (nth 6 preset) "KEEP")
         gapF       (nth 7 preset)
         cornerMode (nth 8 preset)
-        specNote   (nth 9 preset))
+        specNote   (nth 9 preset)
+        lines      nil)
 
-  ;; Clean & case-format non-empty lines
-  (setq lines nil)
   (foreach l rawLines
     (setq cleanL (atj:clean-str l))
     (if (/= cleanL "")
@@ -1313,7 +1093,6 @@
   (setq lines (reverse lines))
   (if (null lines) (setq lines '("AWAS")))
 
-  ;; Enforce WD 46 AWAS title-to-body ratio if WD46_AWAS preset has >1 lines (Title=H, Body=0.75H)
   (setq nLines     (length lines)
         lineHs     nil
         lineWidths nil
@@ -1327,32 +1106,26 @@
           lw    (atj:calc-line-len l lineH fontMode))
     (setq lineHs     (append lineHs (list lineH))
           lineWidths (append lineWidths (list lw))
-          maxLineW   (max maxLineW lw)
+          maxLineW   (max maxLineW (atj:say-5mm lw))
           totalTxtH  (+ totalTxtH lineH)
           idx        (1+ idx))
   )
 
-  ;; Standard ATJ margins & spacing: 0.75*H margins, gapF*H line gap
   (setq marginX  (* 0.75 (float H))
         marginY  (* 0.75 (float H))
         lineGap  (* gapF (float H))
         arrowDir (strcase (if arrowDir arrowDir "NONE"))
-        arrowPad (if (member arrowDir '("LEFT" "RIGHT")) (* 1.65 (float H)) 0.0))
+        arrowPad (if (member arrowDir '("LEFT" "RIGHT")) (* 1.65 (float H)) 0.0)
+        innerW   (+ maxLineW arrowPad (* 2.0 marginX))
+        innerH   (+ totalTxtH (* (max 0 (1- nLines)) lineGap) (* 2.0 marginY)))
+  (if (= arrowDir "UP") (setq innerH (+ innerH (* 1.55 (float H)))))
 
-  (setq innerW (+ maxLineW arrowPad (* 2.0 marginX))
-        innerH (+ totalTxtH (* (max 0 (1- nLines)) lineGap) (* 2.0 marginY)))
-  (if (= arrowDir "UP")
-    (setq innerH (+ innerH (* 1.55 (float H))))
-  )
-
-  ;; Border thickness B = max(1.5% * L', 20mm), Edge offset C = 0.5*B
   (setq Lmax (max innerW innerH)
         B    (max (* 0.015 Lmax) 20.0)
         C    (* 0.5 B)
         panW (atj:ceil-to (+ innerW (* 2.0 (+ B C))) 10.0)
         panH (atj:ceil-to (+ innerH (* 2.0 (+ B C))) 10.0))
 
-  ;; Corner radius R per ATJ 2A/2B
   (setq R
     (cond
       ((= cornerMode "FIXED40") 40.0)
@@ -1361,7 +1134,6 @@
     )
   )
 
-  ;; Ensure standard layers
   (atj:ensure-layer "ATJ-SIGN-BG"     8)
   (atj:ensure-layer "ATJ-SIGN-BORDER" 7)
   (atj:ensure-layer "ATJ-SIGN-TEXT"   7)
@@ -1378,22 +1150,12 @@
   (setq outerEnt (atj:make-rounded-rect x0 y0 panW panH R "ATJ-SIGN-BG" bgCol 0.0))
   (if outerEnt
     (progn
-      ;; Store full sign metadata on outerEnt for ATJFILL & ATJCALC round-trip editing
       (atj:attach-xdata outerEnt
-        (list tagId
-              "OUTER"
-              (car preset)
-              fontMode
-              (if speedBand speedBand "80")
-              (if cway cway "SINGLE")
-              (rtos H 2 2)
-              (if autoCase "1" "0")
-              arrowDir
-              (if addSpec "1" "0")
-              (if signRef signRef "")
-              (apply 'strcat (mapcar '(lambda (s) (strcat s "|")) lines))
-        )
-      )
+        (list tagId "OUTER" (car preset) fontMode
+              (if speedBand speedBand "80") (if cway cway "SINGLE")
+              (rtos H 2 2) (if autoCase "1" "0") arrowDir
+              (if addSpec "1" "0") (if signRef signRef "")
+              (apply 'strcat (mapcar '(lambda (s) (strcat s "|")) lines))))
       (vl-catch-all-apply '(lambda () (command "_.-HATCH" "_P" "SOLID" "_S" outerEnt "" "")))
       (setq hatchEnt (entlast))
       (if (and hatchEnt (/= hatchEnt outerEnt))
@@ -1406,41 +1168,29 @@
     )
   )
 
-  ;; 2. Inner Rounded Border (inset by C + B/2 so outer edge sits at C from panel edge)
+  ;; 2. Inner Rounded Border
   (setq borderEnt
     (atj:make-rounded-rect
-      (+ x0 C (* 0.5 B))
-      (+ y0 C (* 0.5 B))
-      (- panW (* 2.0 C) B)
-      (- panH (* 2.0 C) B)
+      (+ x0 C (* 0.5 B)) (+ y0 C (* 0.5 B))
+      (- panW (* 2.0 C) B) (- panH (* 2.0 C) B)
       (max 10.0 (- R C (* 0.5 B)))
-      "ATJ-SIGN-BORDER"
-      brdCol
-      B
-    )
-  )
+      "ATJ-SIGN-BORDER" brdCol B))
   (if borderEnt (atj:attach-xdata borderEnt (list tagId "BORDER")))
 
   ;; 3. Optional Directional Arrow
   (cond
     ((= arrowDir "LEFT")
-     (atj:make-arrow (+ x0 C B marginX (* 0.65 (float H)))
-                     (+ y0 (/ panH 2.0))
-                     (* 1.25 (float H))
-                     "LEFT" "ATJ-SIGN-TEXT" txtCol tagId))
+     (atj:make-arrow (+ x0 C B marginX (* 0.65 (float H))) (+ y0 (/ panH 2.0))
+                     (* 1.25 (float H)) "LEFT" "ATJ-SIGN-TEXT" txtCol tagId))
     ((= arrowDir "RIGHT")
-     (atj:make-arrow (- (+ x0 panW) C B marginX (* 0.65 (float H)))
-                     (+ y0 (/ panH 2.0))
-                     (* 1.25 (float H))
-                     "RIGHT" "ATJ-SIGN-TEXT" txtCol tagId))
+     (atj:make-arrow (- (+ x0 panW) C B marginX (* 0.65 (float H))) (+ y0 (/ panH 2.0))
+                     (* 1.25 (float H)) "RIGHT" "ATJ-SIGN-TEXT" txtCol tagId))
     ((= arrowDir "UP")
-     (atj:make-arrow (+ x0 (/ panW 2.0))
-                     (- (+ y0 panH) C B marginY (* 0.55 (float H)))
-                     (* 1.15 (float H))
-                     "UP" "ATJ-SIGN-TEXT" txtCol tagId))
+     (atj:make-arrow (+ x0 (/ panW 2.0)) (- (+ y0 panH) C B marginY (* 0.55 (float H)))
+                     (* 1.15 (float H)) "UP" "ATJ-SIGN-TEXT" txtCol tagId))
   )
 
-  ;; 4. Place All Vector Lettering Lines (Top to Bottom, Centered horizontally)
+  ;; 4. Place All Solid-Filled JKR Vector Lettering Lines
   (setq curY (+ y0 (/ (+ panH totalTxtH (* (max 0 (1- nLines)) lineGap)) 2.0)))
   (if (= arrowDir "UP") (setq curY (- curY (* 0.72 (float H)))))
 
@@ -1449,7 +1199,6 @@
     (setq lineH (nth idx lineHs)
           lw    (nth idx lineWidths)
           curY  (- curY lineH))
-    ;; Compute horizontal start X accounting for Left/Right arrow zone
     (setq lStartX
       (cond
         ((= arrowDir "LEFT")
@@ -1465,7 +1214,7 @@
           idx  (1+ idx))
   )
 
-  ;; 5. Optional Spec / BQ Dimension Callout beneath signboard
+  ;; 5. Optional Spec / BQ Dimension Callout
   (setq areaM2 (/ (* panW panH) 1000000.0))
   (if addSpec
     (progn
@@ -1474,22 +1223,16 @@
           (if (and signRef (/= signRef "")) (strcat "[" signRef "] ") "")
           (itoa (fix (+ panW 0.5))) " x " (itoa (fix (+ panH 0.5))) " mm"
           " (" (rtos areaM2 2 2) " m2)"
-          "\\PH=" (itoa (fix (+ H 0.5))) "mm | " specNote
+          "\\PH=" (itoa (fix (+ H 0.5))) "mm (Hm=" (rtos (atj:say-5mm (atj:calc-mosaic-height H)) 2 0) "mm) | " specNote
         )
       )
       (if (entmake
-            (list
-              '(0 . "MTEXT")
-              '(100 . "AcDbEntity")
-              '(8 . "ATJ-SIGN-SPEC")
-              '(62 . 2)
-              '(100 . "AcDbMText")
-              (list 10 (+ x0 (/ panW 2.0)) (- y0 (* 0.45 (float H))) 0.0)
-              (cons 40 (max 60.0 (* 0.35 (float H))))
-              '(71 . 2) ; Top Center
-              (cons 1 specText)
-            )
-          )
+            (list '(0 . "MTEXT") '(100 . "AcDbEntity") '(8 . "ATJ-SIGN-SPEC") '(62 . 2)
+                  '(100 . "AcDbMText")
+                  (list 10 (+ x0 (/ panW 2.0)) (- y0 (* 0.45 (float H))) 0.0)
+                  (cons 40 (max 60.0 (* 0.35 (float H))))
+                  '(71 . 2)
+                  (cons 1 specText)))
         (progn
           (setq specEnt (entlast))
           (atj:attach-xdata specEnt (list tagId "SPEC"))
@@ -1507,5 +1250,7 @@
         (cons "AREA" areaM2)
         (cons "OUTER" outerEnt))
 )
+
+(defun atj:ensure-core-loaded () T)
 
 (princ)

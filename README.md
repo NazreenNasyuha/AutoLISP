@@ -41,9 +41,10 @@ AutoLISP/
 │           ├── Footer.js        # Sticky status bar & context-aware CSV export actions
 │           └── Modals.js        # SettingsModal, FeedbackModal, GuideModal & Toast
 ├── load-all.lsp                 # Master One-Click Loader (root entrypoint)
-├── LISPS/                       # Dedicated directory for all AutoLISP routines (35 command modules + 2 core kernels)
+├── LISPS/                       # Dedicated directory for all AutoLISP routines (35 command modules + 3 core/glyph kernels)
 │   ├── jrk-core.lsp             # Shared Civil AutoLISP kernel (wildcard escaper, 3-layer text, Shoelace WCS centroid, clipboard)
-│   ├── atj-core.lsp             # Shared JKR ATJ 2A/2B (2019) zero-TTF vector letter block & signboard engine
+│   ├── atj-glyphs.lsp           # Official JKR ATJ 2A (pp. 92-94) solid-filled vector glyph contours & SOLID trapezoid meshes
+│   ├── atj-core.lsp             # Shared JKR ATJ 2A/2E v2.0 solid vector letter-block, mosaic tile & calculation sheet engine
 │   ├── atjbatch.lsp             # ATJBATCH: Batch Excel/CSV signage schedule to CAD vector sign detail sheet + BQ area
 │   ├── atjfill.lsp              # ATJFILL: Edit & auto-resize ATJ signboards or fill legacy frames with vector lettering
 │   ├── atjsign.lsp              # ATJSIGN & ATJCALC: Interactive DCL JKR ATJ 2A/2B vector signboard generator & QA auditor
@@ -158,11 +159,11 @@ If you prefer loading individual scripts by name:
 | Command | File in `LISPS/` | Description | User Inputs / Triggers | Generated Output |
 | :--- | :--- | :--- | :--- | :--- |
 | `ATJBATCH` | [`atjbatch.lsp`](LISPS/atjbatch.lsp) | Batch CSV signage schedule to CAD grid | Import `.csv` (or export Template) $\rightarrow$ Grid cols $\rightarrow$ Origin | Multi-row Modelspace sheet of zero-TTF ATJ vector signboards + BQ m² summary |
-| `ATJCALC` | [`atjsign.lsp`](LISPS/atjsign.lsp) | ATJ 2A mosaic & ATJ 2B Appendix C auditor | Click ATJ sign or enter word + design speed | Exact mosaic $L$ & $H_m$ (mm), Appendix C min height & JKR compliance audit |
+| `ATJCALC` | [`atjsign.lsp`](LISPS/atjsign.lsp) | JKR ATJ 2A pp.97–100 mosaic & App C auditor | Click ATJ sign or enter word (`TAMPIN`, `Sepang`, `km`, `23`) | Step-by-step JKR formula (`say 5mm`) + optional CAD Dimensioned Blue-Mosaic Sheet |
 | `ATJFILL` | [`atjfill.lsp`](LISPS/atjfill.lsp) | Smart sign editor & legacy frame filler | Click ATJ sign (or legacy frame/block) $\rightarrow$ Edit DCL | Auto-resizes ATJ signboard or centers vector lettering inside frame with overflow QA |
-| `ATJGLYPHS` | [`atjword.lsp`](LISPS/atjword.lsp) | Vector alphabet block specimen sheet | Pick Narrow/Normal $\rightarrow$ Pick origin | Full `A-Z`, `a-z`, `0-9` & punctuation vector block sheet (customizable via `BEDIT`) |
-| `ATJSIGN` | [`atjsign.lsp`](LISPS/atjsign.lsp) | Interactive DCL JKR ATJ 2A/2B sign maker | Choose 1 of 16 presets, speed, arrow, 1–5 lines $\rightarrow$ Pick pt | Rounded signboard, solid hatch, border, zero-TTF vector lettering & BQ area callout |
-| `ATJWORD` | [`atjword.lsp`](LISPS/atjword.lsp) | Zero-TTF ATJ 2A vector word placer | Style (`Narrow`/`Normal`), height $H$, colour, text $\rightarrow$ Pick pt | Exact ATJ 2A mosaic-spaced vector letter blocks + optional mosaic checking tiles |
+| `ATJGLYPHS` | [`atjword.lsp`](LISPS/atjword.lsp) | JKR ATJ 2A pp.92–94 blue-mosaic specimen | Pick Narrow/Normal $\rightarrow$ Pick origin | Reproduces JKR pp.92–94 white solid letters inside Blue Mosaic Tiles (`A-Z`, `a-z`, `1-0`) |
+| `ATJSIGN` | [`atjsign.lsp`](LISPS/atjsign.lsp) | Interactive DCL JKR ATJ 2A/2B sign maker | Choose 1 of 16 presets, speed, arrow, 1–5 lines $\rightarrow$ Pick pt | Rounded signboard, solid hatch, border, solid-filled JKR vector lettering & BQ area |
+| `ATJWORD` | [`atjword.lsp`](LISPS/atjword.lsp) | Zero-TTF JKR solid vector word placer | Style (`Narrow`/`Normal`), $H$, mosaic (`None`/`Wire`/`Blue`/`Sheet`) | Exact `W*H` mosaic-stepped solid vector blocks + JKR blue tiles or full calc sheet |
 | `CATCHMENTAREA` | [`catchmentarea.lsp`](LISPS/catchmentarea.lsp) | 4-corner catchment & roof ridge divider | 4 Inner Pts $\rightarrow$ 4 Outer Pts $\rightarrow$ 2 Ridge Pts | 4 closed polylines on `CatchmentArea` + centered m² text |
 | `CSVEXTRACT` | [`csvextract.lsp`](LISPS/csvextract.lsp) | Round-trip CAD callout to CSV extractor | Pick Selection or Sample Layer $\rightarrow$ Save `.csv` | Clean schedule CSV (`ID,Size,Length,Gradient,GL,IL,Depth,Category`) |
 | `CSVUPDATE` | [`csvupdate.lsp`](LISPS/csvupdate.lsp) | Excel CSV smart data injection | Select 5-column CSV $\rightarrow$ Pick sample text layer | Injects Drain/Sewer data + draws red/blue QA/QC bounding boxes |
@@ -184,7 +185,7 @@ If you prefer loading individual scripts by name:
 | `REBARDIM` | [`rebardim.lsp`](LISPS/rebardim.lsp) | 4-circle rebar X-spider detail callout | Click 4 rebar dots (even inside Arrays) $\rightarrow$ Pick leader pt $\rightarrow$ Label | 4 white outer rings, 2 trimmed X-diagonals, 3-grip Leader & green callout (`T10-300`) |
 | `REPSIM` | [`repsim.lsp`](LISPS/repsim.lsp) | Replace similar text + Style Painter | Pick target text $\rightarrow$ Optional donor style $\rightarrow$ Apply | Global/Layer search & replace + Canva/Word format painting |
 | `ROADSEC` | [`roadsec.lsp`](LISPS/roadsec.lsp) | Road longitudinal section generator | Select alignment polyline & level annotations | Scaled JKR/MSMA road longitudinal profile & datum band table |
-| `SETOUT` | [`setout.lsp`](LISPS/setout.lsp) | Auto grid-to-column center setting-out | Click Grid layer/block $\rightarrow$ Click Column layer $\rightarrow$ Window/All | Auto-searches nearest X/Y grids, finds column middle & places `Rotated Dimension`s clearing pilecaps |
+| `SETOUT` | [`setout.lsp`](LISPS/setout.lsp) | Auto grid-to-column center setting-out | Click Grid layer/block $\rightarrow$ Click Column layer $\rightarrow$ Window/All | Finds column middle, locks strictly nearest X/Y intersection gridlines (incl. cranked-neck grids), auto-follows Grid layer text height & clears pilecaps |
 | `SEWPIPEC` | [`sewpipec.lsp`](LISPS/sewpipec.lsp) | Sewer reticulation network generator | Pick Start Pt $\rightarrow$ Pick End Pt (with auto 100m splitting) | Pipe line, R=750 manholes, flow arrows, VCP label, 4-line MH Multileader |
 | `SEWSECTION` | [`sewsection.lsp`](LISPS/sewsection.lsp) | Sewer longitudinal profile generator | Select Web Bridge CSV or Excel file $\rightarrow$ Pick insertion point | Scaled sewer longitudinal section with closed MH shafts & datum table |
 | `STAIRBAR` | [`stairbar.lsp`](LISPS/stairbar.lsp) | Staircase rebar Rectangular Array maker | Click rebar line/polyline segment $\rightarrow$ Click concrete side | Rotated `Array (Rectangular)` of solid rebar dots (`Rows=1`, `Col spacing=300`) |
