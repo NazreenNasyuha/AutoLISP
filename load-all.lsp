@@ -3,7 +3,7 @@
 ;;; MODULE      : load-all.lsp
 ;;; COMMAND     : LOADALL
 ;;; DESCRIPTION : Dynamic Folder-Scanning Master Loader & Command Directory
-;;;               (Auto-loads jrk-core.lsp, atj-glyphs.lsp, atj-core.lsp + ALL 35 Command Modules)
+;;;               (Auto-loads jrk-core.lsp, atj-core.lsp + ALL 35 Command Modules)
 ;;; AUTHOR      : Professional Infrastructure CAD Automation
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD)
 ;;; ==========================================================================
@@ -93,7 +93,6 @@
             '(lambda (x)
                (or (= (strcase x) "LOAD-ALL.LSP")
                    (= (strcase x) "JRK-CORE.LSP")
-                   (= (strcase x) "ATJ-GLYPHS.LSP")
                    (= (strcase x) "ATJ-CORE.LSP")))
             rawFiles)
           '<
@@ -101,9 +100,6 @@
       )
       (if (member "ATJ-CORE.LSP" (mapcar 'strcase rawFiles))
         (setq files (cons "atj-core.lsp" files))
-      )
-      (if (member "ATJ-GLYPHS.LSP" (mapcar 'strcase rawFiles))
-        (setq files (cons "atj-glyphs.lsp" files))
       )
       (if (member "JRK-CORE.LSP" (mapcar 'strcase rawFiles))
         (setq files (cons "jrk-core.lsp" files))
@@ -115,7 +111,6 @@
   (if (null files)
     (setq files '(
       "jrk-core.lsp"
-      "atj-glyphs.lsp"
       "atj-core.lsp"
       "atjbatch.lsp"
       "atjfill.lsp"
@@ -193,9 +188,10 @@
   (princ "\n  ATJBATCH       Batch CSV signage schedule to ATJ 2A/2B CAD grid")
   (princ "\n  ATJCALC        ATJ 2A mosaic length & ATJ 2B App C QA/QC audit")
   (princ "\n  ATJFILL        Edit & auto-resize ATJ signs or fill legacy box")
-  (princ "\n  ATJGLYPHS      Dump full zero-TTF ATJ vector alphabet specimen")
-  (princ "\n  ATJSIGN        Interactive DCL JKR ATJ 2A/2B vector sign maker")
-  (princ "\n  ATJWORD        Zero-TTF ATJ 2A vector letter-block word placer")
+  (princ "\n  ATJFONTS       Verify required LLMNARRO/LLMNORMAL TTF fonts")
+  (princ "\n  ATJGLYPHS      JKR pp.92-94 Blue-Mosaic LLM TrueType specimens")
+  (princ "\n  ATJSIGN        Interactive DCL JKR ATJ 2A/2B TTF sign maker")
+  (princ "\n  ATJWORD        Automatic ATJ-spaced LLM TrueType word placer")
   (princ "\n  CATCHMENTAREA  4-corner house/road catchment divider with ridge")
   (princ "\n  CSVEXTRACT     Round-trip CAD callout to Web Bridge CSV exporter")
   (princ "\n  CSVUPDATE      Smart Excel CSV injector (Red Missing / Blue Dup)")

@@ -1,22 +1,20 @@
 ;;; ==========================================================================
-;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B v2.0)
+;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B v3.0)
 ;;; MODULE      : LISPS/atjword.lsp
-;;; COMMANDS    : ATJWORD   - Zero-TTF JKR ATJ 2A Solid-Filled Vector Word Placer
+;;; COMMANDS    : ATJWORD   - Official JKR ATJ 2A LLM TrueType Word Placer
 ;;;               ATJGLYPHS - Official JKR Pages 92-94 Blue-Mosaic Specimen Sheets
-;;; DESCRIPTION : Places road sign words as solid-filled JKR ATJ 2A Appendix 2
-;;;               vector blocks (ATJ2_C_* Narrow & ATJ2_N_* Normal) stepped by
-;;;               exact mosaic tile widths W_i * H, with optional Wireframe or
-;;;               JKR Blue Mosaic Tiles, step-by-step JKR formula output, and
-;;;               1-click JKR Pages 97-100 Dimensioned Mosaic Detail Sheet!
+;;; REQUIRED TTF: LLMNARRO_0.ttf (LLMNARRO) & LLMNORMAL_C.ttf (LLMNORMA)
+;;; DESCRIPTION : Places road sign words using required LLMNARRO_0.ttf and
+;;;               LLMNORMAL_C.ttf TrueType fonts with 100% automatic JKR ATJ 2A
+;;;               mosaic tile spacing (W_i * H), end trimming -(k1+k2)*H, 1.0*H
+;;;               word gaps, optional Wireframe/Blue Mosaic Tiles, and 1-click
+;;;               JKR Pages 97-100 Dimensioned Mosaic Detail Sheet!
 ;;; COMPATIBILITY: AutoCAD 2018-2026, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD
 ;;; ==========================================================================
 
 (vl-load-com)
 
-(if (not (boundp '*atj:jkr-glyphs*))
-  (if (findfile "atj-glyphs.lsp") (load "atj-glyphs.lsp"))
-)
-(if (not (boundp 'atj:place-vector-line))
+(if (not (boundp 'atj:place-ttf-line))
   (if (findfile "atj-core.lsp") (load "atj-core.lsp"))
 )
 
@@ -46,20 +44,23 @@
     (princ)
   )
 
-  (if (not (boundp 'atj:place-vector-line))
+  (if (not (boundp 'atj:require-llm-fonts))
     (progn
       (princ "\n[ATJWORD] Error: atj-core.lsp is not loaded. Run LOADALL first.")
       (exit)
     )
   )
+  (if (not (atj:require-llm-fonts "ATJWORD"))
+    (exit)
+  )
 
   (princ "\n================================================================")
-  (princ "\n  ATJWORD - JKR ATJ 2A v2.0 Solid Vector Letter-Block Placer    ")
+  (princ "\n  ATJWORD - JKR ATJ 2A v3.0 LLM TrueType Automatic Word Placer  ")
   (princ "\n================================================================")
 
-  ;; 1. Lettering Type (Narrow = Ccrige Narrow | Normal = Transport Heavy)
+  ;; 1. Lettering Type (Narrow = LLMNARRO_0.ttf | Normal = LLMNORMAL_C.ttf)
   (initget "Narrow Normal")
-  (setq fIn (getkword (strcat "\nLetter type [Narrow (Ccrige) / Normal (Transport Heavy)] <" *atjword:font* ">: ")))
+  (setq fIn (getkword (strcat "\nLetter type [Narrow (LLMNARRO) / Normal (LLMNORMAL)] <" *atjword:font* ">: ")))
   (if fIn (setq *atjword:font* (strcase fIn)))
 
   ;; 2. Nominal Upper-Case Letter Height H (mm)
@@ -119,7 +120,7 @@
                       ((= (strcase *atjword:mosaic*) "WIRE") T)
                       (t nil)
                     ))
-              (atj:place-vector-line
+              (atj:place-ttf-line
                 txt startPt *atjword:height* *atjword:font*
                 *atjword:color* "ATJ-SIGN-TEXT" mosMode nil)
               (setq calc (atj:format-jkr-calc txt *atjword:height* *atjword:font*))
@@ -166,12 +167,15 @@
     (princ)
   )
 
-  (if (not (boundp 'atj:place-vector-line))
+  (if (not (boundp 'atj:require-llm-fonts))
     (progn (princ "\n[ATJGLYPHS] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
+  )
+  (if (not (atj:require-llm-fonts "ATJGLYPHS"))
+    (exit)
   )
 
   (initget "Narrow Normal")
-  (setq fIn (getkword "\nSpecimen alphabet [Narrow (ATJ 2A Ccrige) / Normal (ATJ 2E Transport Heavy)] <Narrow>: "))
+  (setq fIn (getkword "\nSpecimen alphabet [Narrow (LLMNARRO_0.ttf) / Normal (LLMNORMAL_C.ttf)] <Narrow>: "))
   (setq fMode (if fIn (strcase fIn) "NARROW"))
   (setq pt (getpoint "\nPick top-left insertion point for JKR Pages 92-94 Blue-Mosaic Specimen Sheets: "))
 
@@ -194,7 +198,7 @@
                 (cons 40 (* 0.30 H)) '(71 . 7) (cons 1 title)))
         (setq ry sy)
         (foreach r rowList
-          (atj:place-vector-line r (list sx ry) H fMode "WHITE" "ATJ-SIGN-TEXT" "FULLBLUE" nil)
+          (atj:place-ttf-line r (list sx ry) H fMode "WHITE" "ATJ-SIGN-TEXT" "FULLBLUE" nil)
           (setq ry (- ry (* 1.72 H)))
         )
       )

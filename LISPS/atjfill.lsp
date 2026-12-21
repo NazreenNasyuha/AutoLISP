@@ -1,12 +1,13 @@
 ;;; ==========================================================================
-;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B Module)
+;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B v3.0)
 ;;; MODULE      : LISPS/atjfill.lsp
 ;;; COMMAND     : ATJFILL - Smart Sign Template Filler & Auto-Fit Box
+;;; REQUIRED TTF: LLMNARRO_0.ttf (LLMNARRO) & LLMNORMAL_C.ttf (LLMNORMA)
 ;;; DESCRIPTION : 1) Click any ATJSIGN / ATJBATCH signboard -> opens pre-filled
-;;;                  DCL editor, updates vector lettering & auto-resizes frame.
+;;;                  DCL editor, updates LLM TrueType lettering & auto-resizes.
 ;;;               2) Click any legacy polyline panel or sign block -> fills
-;;;                  centered ATJ vector letter blocks inside it (with overflow
-;;;                  QA check) or replaces it with an auto-fitted ATJ signboard.
+;;;                  centered ATJ-spaced LLM TrueType text inside it (with
+;;;                  overflow QA check) or replaces with an auto-fitted board.
 ;;; COMPATIBILITY: AutoCAD 2018-2026, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD
 ;;; ==========================================================================
 
@@ -61,8 +62,11 @@
     (princ)
   )
 
-  (if (or (not (boundp 'atj:build-signboard)) (not (boundp 'atj:show-sign-dialog)))
+  (if (or (not (boundp 'atj:require-llm-fonts)) (not (boundp 'atj:show-sign-dialog)))
     (progn (princ "\n[ATJFILL] Error: atj-core.lsp / atjsign.lsp not loaded. Run LOADALL first.") (exit))
+  )
+  (if (not (atj:require-llm-fonts "ATJFILL"))
+    (exit)
   )
 
   (princ "\n[ATJFILL] Select an existing ATJSIGN board, OR any legacy signboard polyline/block:")
@@ -158,10 +162,10 @@
 
               (initget "FillInside AutoFitNew")
               (setq fillMode
-                (getkword "\nMode [FillInside (place vector text inside frame) / AutoFitNew (build new ATJ board)] <FillInside>: "))
+                (getkword "\nMode [FillInside (place ATJ TTF text inside frame) / AutoFitNew (build new ATJ board)] <FillInside>: "))
               (if (null fillMode) (setq fillMode "FillInside"))
 
-              (setq dlgRes (atj:show-sign-dialog "ATJFILL - Fill Vector Lettering into Frame" *atjsign:last*))
+              (setq dlgRes (atj:show-sign-dialog "ATJFILL - Fill ATJ TrueType Lettering into Frame" *atjsign:last*))
               (if dlgRes
                 (progn
                   (setq *atjsign:last* dlgRes)
@@ -216,17 +220,17 @@
                             (setq lw   (atj:calc-line-len l H fontMode)
                                   maxW (max maxW lw)
                                   curY (- curY (float H)))
-                            (atj:place-vector-line l (list (- cx (/ lw 2.0)) curY) H fontMode txtKey "ATJ-SIGN-TEXT" nil nil)
+                            (atj:place-ttf-line l (list (- cx (/ lw 2.0)) curY) H fontMode txtKey "ATJ-SIGN-TEXT" nil nil)
                             (setq curY (- curY lineGap))
                           )
                           (setq reqW (+ maxW (* 1.5 H))
                                 reqH (+ totalH (* 1.5 H)))
-                          (princ (strcat "\n[ATJFILL] Placed " (itoa nLines) " vector line(s) centered inside frame."))
+                          (princ (strcat "\n[ATJFILL] Placed " (itoa nLines) " ATJ TrueType line(s) centered inside frame."))
                           (if (or (> reqW boxW) (> reqH boxH))
                             (princ (strcat "\n  [QA WARNING] Text + 0.75H ATJ margins require at least "
                                            (rtos reqW 2 0) " x " (rtos reqH 2 0)
                                            " mm, exceeding legacy frame (" (rtos boxW 2 0) " x " (rtos boxH 2 0) " mm)!"))
-                            (princ "\n  [QA PASS] Vector lettering & 0.75H ATJ margins fit cleanly inside existing frame.")
+                            (princ "\n  [QA PASS] ATJ TrueType lettering & 0.75H margins fit cleanly inside existing frame.")
                           )
                         )
                       )

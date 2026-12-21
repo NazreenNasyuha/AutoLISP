@@ -1,11 +1,12 @@
 ;;; ==========================================================================
-;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B Module)
+;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B v3.0)
 ;;; MODULE      : LISPS/atjbatch.lsp
 ;;; COMMAND     : ATJBATCH - Batch Excel/CSV Signage Schedule to CAD Detail Sheet
+;;; REQUIRED TTF: LLMNARRO_0.ttf (LLMNARRO) & LLMNORMAL_C.ttf (LLMNORMA)
 ;;; DESCRIPTION : Imports a CSV Signage Schedule and batch-generates an entire
-;;;               Modelspace grid of zero-TTF JKR ATJ 2A/2B vector signboards
-;;;               with dimensions, JKR specs, and automatic BQ Area (m2) takeoff.
-;;;               Also generates a ready-to-use Excel CSV template on demand.
+;;;               Modelspace grid of JKR ATJ 2A/2B TrueType signboards using
+;;;               required LLMNARRO_0.ttf & LLMNORMAL_C.ttf fonts, automatic
+;;;               ATJ mosaic spacing, dimensions, JKR specs, and BQ Area (m2).
 ;;; COMPATIBILITY: AutoCAD 2018-2026, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD
 ;;; ==========================================================================
 
@@ -110,12 +111,15 @@
     (princ)
   )
 
-  (if (not (boundp 'atj:build-signboard))
+  (if (not (boundp 'atj:require-llm-fonts))
     (progn (princ "\n[ATJBATCH] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
+  )
+  (if (not (atj:require-llm-fonts "ATJBATCH"))
+    (exit)
   )
 
   (princ "\n================================================================")
-  (princ "\n  ATJBATCH - Excel/CSV Signage Schedule to CAD Vector Boards    ")
+  (princ "\n  ATJBATCH - Excel/CSV Signage Schedule to ATJ TrueType Boards  ")
   (princ "\n================================================================")
 
   (initget "Import Template")

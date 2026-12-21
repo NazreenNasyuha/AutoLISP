@@ -152,18 +152,26 @@ If you prefer loading individual scripts by name:
 4. Click **Apply** and **OK**.
 5. You can now load any script anytime by typing `(load "pipec")`, `(load "sewpipec")`, etc.
 
+### Mandatory Font Prerequisite for ATJ Road Sign Commands (`FONTS/`)
+All JKR ATJ 2A/2B road traffic sign commands (`ATJSIGN`, `ATJWORD`, `ATJFILL`, `ATJBATCH`, `ATJCALC`, `ATJGLYPHS`) **require** both official JKR/LLM TrueType fonts bundled in [`FONTS/`](FONTS/) to be installed in Windows before running:
+1. Open the [`FONTS/`](FONTS/) folder (or type `ATJFONTS` in AutoCAD to open it automatically).
+2. Select both **`LLMNARRO_0.ttf`** (`LLMNARRO`) and **`LLMNORMAL_C.ttf`** (`LLMNORMA`).
+3. Right-click $\rightarrow$ click **Install for all users** (or **Install**), then restart AutoCAD once so Windows registers the fonts.
+4. Once installed, all character mosaic widths ($W_i \times H$), leading/trailing trims ($-(k_1 + k_2)H$), inter-word gaps ($1.0H$), line spacings, margins ($0.75H$), borders, and speed-based heights ($H$) follow JKR ATJ 2A & 2B (Pindaan 2019) automatically.
+
 ---
 
 ## Master Command Cheatsheet
 
 | Command | File in `LISPS/` | Description | User Inputs / Triggers | Generated Output |
 | :--- | :--- | :--- | :--- | :--- |
-| `ATJBATCH` | [`atjbatch.lsp`](LISPS/atjbatch.lsp) | Batch CSV signage schedule to CAD grid | Import `.csv` (or export Template) $\rightarrow$ Grid cols $\rightarrow$ Origin | Multi-row Modelspace sheet of zero-TTF ATJ vector signboards + BQ m² summary |
+| `ATJBATCH` | [`atjbatch.lsp`](LISPS/atjbatch.lsp) | Batch CSV signage schedule to CAD grid | Import `.csv` (or export Template) $\rightarrow$ Grid cols $\rightarrow$ Origin | Multi-row Modelspace sheet of ATJ TrueType signboards + BQ m² summary (requires LLM TTF) |
 | `ATJCALC` | [`atjsign.lsp`](LISPS/atjsign.lsp) | JKR ATJ 2A pp.97–100 mosaic & App C auditor | Click ATJ sign or enter word (`TAMPIN`, `Sepang`, `km`, `23`) | Step-by-step JKR formula (`say 5mm`) + optional CAD Dimensioned Blue-Mosaic Sheet |
-| `ATJFILL` | [`atjfill.lsp`](LISPS/atjfill.lsp) | Smart sign editor & legacy frame filler | Click ATJ sign (or legacy frame/block) $\rightarrow$ Edit DCL | Auto-resizes ATJ signboard or centers vector lettering inside frame with overflow QA |
-| `ATJGLYPHS` | [`atjword.lsp`](LISPS/atjword.lsp) | JKR ATJ 2A pp.92–94 blue-mosaic specimen | Pick Narrow/Normal $\rightarrow$ Pick origin | Reproduces JKR pp.92–94 white solid letters inside Blue Mosaic Tiles (`A-Z`, `a-z`, `1-0`) |
-| `ATJSIGN` | [`atjsign.lsp`](LISPS/atjsign.lsp) | Interactive DCL JKR ATJ 2A/2B sign maker | Choose 1 of 16 presets, speed, arrow, 1–5 lines $\rightarrow$ Pick pt | Rounded signboard, solid hatch, border, solid-filled JKR vector lettering & BQ area |
-| `ATJWORD` | [`atjword.lsp`](LISPS/atjword.lsp) | Zero-TTF JKR solid vector word placer | Style (`Narrow`/`Normal`), $H$, mosaic (`None`/`Wire`/`Blue`/`Sheet`) | Exact `W*H` mosaic-stepped solid vector blocks + JKR blue tiles or full calc sheet |
+| `ATJFILL` | [`atjfill.lsp`](LISPS/atjfill.lsp) | Smart sign editor & legacy frame filler | Click ATJ sign (or legacy frame/block) $\rightarrow$ Edit DCL | Auto-resizes ATJ signboard or centers ATJ-spaced LLM TrueType text inside frame |
+| `ATJFONTS` | [`atj-core.lsp`](LISPS/atj-core.lsp) | Required JKR/LLM font status & installer folder | Type `ATJFONTS` | Verifies `LLMNARRO_0.ttf` & `LLMNORMAL_C.ttf` installation or opens `FONTS/` folder |
+| `ATJGLYPHS` | [`atjword.lsp`](LISPS/atjword.lsp) | JKR ATJ 2A pp.92–94 blue-mosaic specimen | Pick Narrow/Normal $\rightarrow$ Pick origin | Reproduces JKR pp.92–94 white LLM TrueType letters inside Blue Mosaic Tiles (`A-Z`, `a-z`, `1-0`) |
+| `ATJSIGN` | [`atjsign.lsp`](LISPS/atjsign.lsp) | Interactive DCL JKR ATJ 2A/2B sign maker | Choose 1 of 16 presets, speed, arrow, 1–5 lines $\rightarrow$ Pick pt | Rounded signboard, solid hatch, border, automatic ATJ-spaced LLM TrueType text & BQ area |
+| `ATJWORD` | [`atjword.lsp`](LISPS/atjword.lsp) | Automatic ATJ-spaced LLM TrueType word placer | Style (`Narrow`/`Normal`), $H$, mosaic (`None`/`Wire`/`Blue`/`Sheet`) | Native `LLMNARRO`/`LLMNORMA` `TEXT` auto-stepped by exact ATJ `W*H` mosaic tiles |
 | `CATCHMENTAREA` | [`catchmentarea.lsp`](LISPS/catchmentarea.lsp) | 4-corner catchment & roof ridge divider | 4 Inner Pts $\rightarrow$ 4 Outer Pts $\rightarrow$ 2 Ridge Pts | 4 closed polylines on `CatchmentArea` + centered m² text |
 | `CSVEXTRACT` | [`csvextract.lsp`](LISPS/csvextract.lsp) | Round-trip CAD callout to CSV extractor | Pick Selection or Sample Layer $\rightarrow$ Save `.csv` | Clean schedule CSV (`ID,Size,Length,Gradient,GL,IL,Depth,Category`) |
 | `CSVUPDATE` | [`csvupdate.lsp`](LISPS/csvupdate.lsp) | Excel CSV smart data injection | Select 5-column CSV $\rightarrow$ Pick sample text layer | Injects Drain/Sewer data + draws red/blue QA/QC bounding boxes |

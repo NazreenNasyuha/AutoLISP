@@ -1,10 +1,12 @@
 ;;; ==========================================================================
-;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B Module)
+;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite (ATJ 2A/2B v3.0)
 ;;; MODULE      : LISPS/atjsign.lsp
-;;; COMMANDS    : ATJSIGN - Interactive DCL JKR ATJ 2A/2B Vector Sign Builder
+;;; COMMANDS    : ATJSIGN - Interactive DCL JKR ATJ 2A/2B TrueType Sign Builder
 ;;;               ATJCALC - Exact ATJ 2A Mosaic & ATJ 2B Appendix C Auditor
+;;; REQUIRED TTF: LLMNARRO_0.ttf (LLMNARRO) & LLMNORMAL_C.ttf (LLMNORMA)
 ;;; DESCRIPTION : Generates complete rounded JKR traffic signboards using
-;;;               zero-TTF vector letter blocks, exact speed-based heights,
+;;;               required LLMNARRO_0.ttf & LLMNORMAL_C.ttf TrueType fonts,
+;;;               automatic JKR mosaic spacing, exact speed-based heights,
 ;;;               16 ATJ 2A/2B presets, automatic casing & AWAS red-rule QA,
 ;;;               directional arrows, and BQ area/dimension callouts.
 ;;; COMPATIBILITY: AutoCAD 2018-2026, AutoCAD LT 2024+, GstarCAD, ZWCAD, BricsCAD
@@ -104,7 +106,7 @@
       (write-line "      : edit_box { key = \"ref\"; label = \"Sign Ref:\"; edit_width = 10; }" f)
       (write-line "    }" f)
       (write-line "  }" f)
-      (write-line "  : boxed_column { label = \"2. Sign Legend Lines (Zero-TTF Vector Blocks, Max 5 Lines)\";" f)
+      (write-line "  : boxed_column { label = \"2. Sign Legend Lines (LLM TrueType Fonts + Auto ATJ Spacing, Max 5 Lines)\";" f)
       (write-line "    : edit_box { key = \"l1\"; label = \"Line 1:\"; edit_width = 50; }" f)
       (write-line "    : edit_box { key = \"l2\"; label = \"Line 2:\"; edit_width = 50; }" f)
       (write-line "    : edit_box { key = \"l3\"; label = \"Line 3:\"; edit_width = 50; }" f)
@@ -166,7 +168,10 @@
                     (/= (atj:clean-str (get_tile "l5")) ""))
                (set_tile "qa_note" "QA NOTE: ATJ 2B 1C.8.3 limits Guide signs to max 3 names/direction, 5 total."))
               (t
-               (set_tile "qa_note" (strcat "Font: " (nth 2 pr) " Vector Blocks | " (nth 9 pr))))
+               (set_tile "qa_note"
+                 (strcat "Font: "
+                         (if (= (nth 2 pr) "NORMAL") "LLMNORMAL_C.ttf (ATJ_LLM_NORMAL)" "LLMNARRO_0.ttf (ATJ_LLM_NARROW)")
+                         " | " (nth 9 pr))))
             )
           )
 
@@ -246,11 +251,14 @@
     (princ)
   )
 
-  (if (not (boundp 'atj:build-signboard))
+  (if (not (boundp 'atj:require-llm-fonts))
     (progn (princ "\n[ATJSIGN] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
   )
+  (if (not (atj:require-llm-fonts "ATJSIGN"))
+    (exit)
+  )
 
-  (setq dlgRes (atj:show-sign-dialog "ATJSIGN - JKR ATJ 2A/2B Vector Signboard Generator" *atjsign:last*))
+  (setq dlgRes (atj:show-sign-dialog "ATJSIGN - JKR ATJ 2A/2B Automatic TrueType Signboard Generator" *atjsign:last*))
   (if dlgRes
     (progn
       (setq *atjsign:last* dlgRes)
@@ -323,8 +331,11 @@
     (princ)
   )
 
-  (if (not (boundp 'atj:format-jkr-calc))
+  (if (not (boundp 'atj:require-llm-fonts))
     (progn (princ "\n[ATJCALC] Error: atj-core.lsp not loaded. Run LOADALL first.") (exit))
+  )
+  (if (not (atj:require-llm-fonts "ATJCALC"))
+    (exit)
   )
 
   (initget "Sign Word")
@@ -386,7 +397,7 @@
     ;; Word / Sample Calculation Mode (Reproduces JKR ATJ 2A Pages 97-100!)
     (progn
       (initget "Narrow Normal")
-      (setq fIn (getkword "\nLetter type [Narrow (Ccrige) / Normal (Transport Heavy)] <Narrow>: "))
+      (setq fIn (getkword "\nLetter type [Narrow (LLMNARRO_0.ttf) / Normal (LLMNORMAL_C.ttf)] <Narrow>: "))
       (setq fontMode (if fIn (strcase fIn) "NARROW"))
       (setq hIn (getreal "\nHeight of letter H in mm <250>: "))
       (setq H (if (and hIn (> hIn 0.0)) (float hIn) 250.0))
