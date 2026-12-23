@@ -19,15 +19,18 @@
 )
 
 ;; Remember last dialog settings across invocations
+;; Note: "FONT" = "AUTO" routes each word per ATJ 2A pp.97-100 (CAPS=Narrow, Title/km/123=Normal)
+;; and "CASE" = nil preserves exact user-typed casing (so "TAMPIN" is never mutated into "Tampin"!)
 (if (null *atjsign:last*)
   (setq *atjsign:last*
     (list
       (cons "PRESET" "GUIDE_BLUE")
+      (cons "FONT"   "AUTO")
       (cons "SPEED"  "80")
       (cons "CWAY"   "SINGLE")
       (cons "HEIGHT" 200.0)
       (cons "ARROW"  "NONE")
-      (cons "CASE"   T)
+      (cons "CASE"   nil)
       (cons "SPEC"   T)
       (cons "REF"    "")
       (cons "LINES"  '("Kuala Lumpur" "Seremban" "" "" ""))
@@ -37,20 +40,20 @@
 
 ;; ============================================================================
 ;; SHARED REUSABLE DCL DIALOG (Used by both ATJSIGN and ATJFILL)
-;; initAlist: (("PRESET" . id) ("SPEED" . "80") ("CWAY" . "SINGLE")
-;;             ("HEIGHT" . 200.0) ("ARROW" . "NONE") ("CASE" . T)
-;;             ("SPEC" . T) ("REF" . "") ("LINES" . (l1 l2 l3 l4 l5)))
-;; Returns updated alist or nil on Cancel
 ;; ============================================================================
 (defun atj:show-sign-dialog (dlgTitle initAlist
                              / tmpDir dclPath f dclId res
-                               presetIds presetLabels speedCodes speedLabels
-                               cwayCodes cwayLabels arrowCodes arrowLabels
-                               pIdx sIdx cIdx aIdx curH curCase curSpec curRef curLines
-                               l1 l2 l3 l4 l5 updateHeightFn checkAwasFn)
+                               presetIds presetLabels fontCodes fontLabels
+                               speedCodes speedLabels cwayCodes cwayLabels arrowCodes arrowLabels
+                               pIdx fIdx sIdx cIdx aIdx curH curCase curSpec curRef curLines
+                               l1 l2 l3 l4 l5 onPresetChangeFn updateHeightFn checkAwasFn _idx)
 
   (setq presetIds    (mapcar 'car *atj:presets*)
         presetLabels (mapcar 'cadr *atj:presets*)
+        fontCodes    '("AUTO" "NORMAL" "NARROW")
+        fontLabels   '("Auto per Word (ATJ PDF: CAPS=Narrow, Title/km/123=Normal)"
+                       "Normal All Words (LLMNORMAL_C.ttf - Guide / Info)"
+                       "Narrow All Words (LLMNARRO_0.ttf - Ccrige Narrow)")
         speedCodes   '("60" "80" "90" "110")
         speedLabels  '("<= 60 km/h" "60 - 80 km/h" "80 - 90 km/h" "> 90 km/h (Expressway)")
         cwayCodes    '("SINGLE" "MULTI")
@@ -66,6 +69,10 @@
   )
 
   (setq pIdx     (_idx (cdr (assoc "PRESET" initAlist)) presetIds)
+        fIdx     (_idx (if (cdr (assoc "FONT" initAlist))
+                         (cdr (assoc "FONT" initAlist))
+                         (nth 2 (atj:get-preset (nth pIdx presetIds))))
+                       fontCodes)
         sIdx     (_idx (cdr (assoc "SPEED"  initAlist)) speedCodes)
         cIdx     (_idx (cdr (assoc "CWAY"   initAlist)) cwayCodes)
         aIdx     (_idx (cdr (assoc "ARROW"  initAlist)) arrowCodes)
@@ -94,8 +101,9 @@
     (progn (princ "\n[ATJSIGN] Error: Cannot create temp DCL dialog file.") nil)
     (progn
       (write-line (strcat "atjsign_dlg : dialog { label = \"" dlgTitle "\";") f)
-      (write-line "  : boxed_column { label = \"1. JKR ATJ 2A/2B Sign Standard & Speed\";" f)
-      (write-line "    : popup_list { key = \"preset\"; label = \"Sign Preset:\"; edit_width = 48; }" f)
+      (write-line "  : boxed_column { label = \"1. JKR ATJ 2A/2B Sign Standard, Table & Speed\";" f)
+      (write-line "    : popup_list { key = \"preset\"; label = \"Sign Preset:\"; edit_width = 50; }" f)
+      (write-line "    : popup_list { key = \"fontmode\"; label = \"Letter Table:\"; edit_width = 50; }" f)
       (write-line "    : row {" f)
       (write-line "      : popup_list { key = \"speed\"; label = \"Speed Limit:\"; edit_width = 22; }" f)
       (write-line "      : popup_list { key = \"cway\"; label = \"Carriageway:\"; edit_width = 26; }" f)
@@ -115,7 +123,7 @@
       (write-line "    : text { key = \"qa_note\"; label = \"\"; }" f)
       (write-line "  }" f)
       (write-line "  : boxed_column { label = \"3. Drafting & QA/QC Options\";" f)
-      (write-line "    : toggle { key = \"autocase\"; label = \"Auto-apply ATJ 2B casing (Title Case for Places / ALL CAPS for Messages)\"; }" f)
+      (write-line "    : toggle { key = \"autocase\"; label = \"Force preset casing (leave unchecked to preserve exact typed CAPS / Title Case)\"; }" f)
       (write-line "    : toggle { key = \"addspec\";  label = \"Stamp panel dimensions (mm), BQ area (m2) & JKR spec below board\"; }" f)
       (write-line "  }" f)
       (write-line "  ok_cancel;" f)
@@ -126,12 +134,14 @@
       (if (and dclId (>= dclId 0) (new_dialog "atjsign_dlg" dclId))
         (progn
           ;; Populate dropdown lists
-          (start_list "preset") (mapcar 'add_list presetLabels) (end_list)
-          (start_list "speed")  (mapcar 'add_list speedLabels)  (end_list)
-          (start_list "cway")   (mapcar 'add_list cwayLabels)   (end_list)
-          (start_list "arrow")  (mapcar 'add_list arrowLabels)  (end_list)
+          (start_list "preset")   (mapcar 'add_list presetLabels) (end_list)
+          (start_list "fontmode") (mapcar 'add_list fontLabels)   (end_list)
+          (start_list "speed")    (mapcar 'add_list speedLabels)  (end_list)
+          (start_list "cway")     (mapcar 'add_list cwayLabels)   (end_list)
+          (start_list "arrow")    (mapcar 'add_list arrowLabels)  (end_list)
 
           (set_tile "preset"   (itoa pIdx))
+          (set_tile "fontmode" (itoa fIdx))
           (set_tile "speed"    (itoa sIdx))
           (set_tile "cway"     (itoa cIdx))
           (set_tile "arrow"    (itoa aIdx))
@@ -146,6 +156,13 @@
           (set_tile "addspec"  (if curSpec "1" "0"))
 
           ;; Dynamic tile callbacks
+          (defun onPresetChangeFn ( / pr defF )
+            (setq pr   (atj:get-preset (nth (atoi (get_tile "preset")) presetIds))
+                  defF (_idx (nth 2 pr) fontCodes))
+            (set_tile "fontmode" (itoa defF))
+            (updateHeightFn)
+          )
+
           (defun updateHeightFn ( / sp cw pr hNew )
             (setq pr   (nth (atoi (get_tile "preset")) presetIds)
                   sp   (nth (atoi (get_tile "speed"))  speedCodes)
@@ -155,9 +172,10 @@
             (checkAwasFn)
           )
 
-          (defun checkAwasFn ( / pr bg allTxt )
+          (defun checkAwasFn ( / pr bg fm allTxt )
             (setq pr     (atj:get-preset (nth (atoi (get_tile "preset")) presetIds))
                   bg     (nth 3 pr)
+                  fm     (nth (atoi (get_tile "fontmode")) fontCodes)
                   allTxt (strcase (strcat (get_tile "l1") " " (get_tile "l2") " "
                                           (get_tile "l3") " " (get_tile "l4") " " (get_tile "l5"))))
             (cond
@@ -169,26 +187,31 @@
                (set_tile "qa_note" "QA NOTE: ATJ 2B 1C.8.3 limits Guide signs to max 3 names/direction, 5 total."))
               (t
                (set_tile "qa_note"
-                 (strcat "Font: "
-                         (if (= (nth 2 pr) "NORMAL") "LLMNORMAL_C.ttf (ATJ_LLM_NORMAL)" "LLMNARRO_0.ttf (ATJ_LLM_NARROW)")
+                 (strcat "Table: "
+                         (cond
+                           ((= fm "NORMAL") "NORMAL (LLMNORMAL_C.ttf)")
+                           ((= fm "NARROW") "NARROW (LLMNARRO_0.ttf)")
+                           (t               "AUTO per Word (CAPS=Narrow, Title/km/123=Normal)"))
                          " | " (nth 9 pr))))
             )
           )
 
           (checkAwasFn)
 
-          (action_tile "preset" "(updateHeightFn)")
-          (action_tile "speed"  "(updateHeightFn)")
-          (action_tile "cway"   "(updateHeightFn)")
-          (action_tile "l1"     "(checkAwasFn)")
-          (action_tile "l2"     "(checkAwasFn)")
-          (action_tile "l3"     "(checkAwasFn)")
-          (action_tile "l4"     "(checkAwasFn)")
-          (action_tile "l5"     "(checkAwasFn)")
+          (action_tile "preset"   "(onPresetChangeFn)")
+          (action_tile "fontmode" "(checkAwasFn)")
+          (action_tile "speed"    "(updateHeightFn)")
+          (action_tile "cway"     "(updateHeightFn)")
+          (action_tile "l1"       "(checkAwasFn)")
+          (action_tile "l2"       "(checkAwasFn)")
+          (action_tile "l3"       "(checkAwasFn)")
+          (action_tile "l4"       "(checkAwasFn)")
+          (action_tile "l5"       "(checkAwasFn)")
 
           (action_tile "accept"
             (strcat
               "(setq pIdx (atoi (get_tile \"preset\"))"
+              "      fIdx (atoi (get_tile \"fontmode\"))"
               "      sIdx (atoi (get_tile \"speed\"))"
               "      cIdx (atoi (get_tile \"cway\"))"
               "      aIdx (atoi (get_tile \"arrow\"))"
@@ -210,6 +233,7 @@
             (setq res
               (list
                 (cons "PRESET" (nth pIdx presetIds))
+                (cons "FONT"   (nth fIdx fontCodes))
                 (cons "SPEED"  (nth sIdx speedCodes))
                 (cons "CWAY"   (nth cIdx cwayCodes))
                 (cons "HEIGHT" curH)
@@ -280,6 +304,7 @@
               (cdr (assoc "ARROW"  dlgRes))
               (cdr (assoc "SPEC"   dlgRes))
               (cdr (assoc "REF"    dlgRes))
+              (cdr (assoc "FONT"   dlgRes))
             )
           )
 
@@ -394,11 +419,11 @@
         (princ "\n[ATJCALC] Selected entity is not an ATJSIGN board. Use Word mode for standalone calculation.")
       )
     )
-    ;; Word / Sample Calculation Mode (Reproduces JKR ATJ 2A Pages 97-100!)
+    ;; Word / Sample Calculation Mode (Reproduces JKR ATJ 2A Pages 97-100 automatically!)
     (progn
-      (initget "Narrow Normal")
-      (setq fIn (getkword "\nLetter type [Narrow (LLMNARRO_0.ttf) / Normal (LLMNORMAL_C.ttf)] <Narrow>: "))
-      (setq fontMode (if fIn (strcase fIn) "NARROW"))
+      (initget "Auto Narrow Normal")
+      (setq fIn (getkword "\nLetter table [Auto (CAPS=Narrow, Title/km/123=Normal) / Narrow / Normal] <Auto>: "))
+      (setq fontMode (if fIn (strcase fIn) "AUTO"))
       (setq hIn (getreal "\nHeight of letter H in mm <250>: "))
       (setq H (if (and hIn (> hIn 0.0)) (float hIn) 250.0))
 

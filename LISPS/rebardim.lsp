@@ -17,15 +17,19 @@
 (vl-load-com)
 
 ;; Persistent session settings tuned to JRK Staircase & Slab Detail Templates
-(if (null *rbd:prefix*)     (setq *rbd:prefix*     "T10"))     ; Default bar size prefix (T10, T12, etc.)
-(if (null *rbd:lastLabel*)  (setq *rbd:lastLabel*  "T10-300")) ; Fallback / last used label
-(if (null *rbd:dimLayer*)   (setq *rbd:dimLayer*   "JRK-DIM")) ; White rings, X-lines & leader layer
-(if (null *rbd:ringRatio*)  (setq *rbd:ringRatio*  1.42))      ; Outer ring radius / dot radius (~42% gap)
-(if (null *rbd:txtHgtOv*)   (setq *rbd:txtHgtOv*   nil))       ; nil = Auto from active DimStyle (DIMTXT*DIMSCALE)
+(if (null *rbd:prefix*)     (setq *rbd:prefix*     "T10"))       ; Default bar size prefix (T10, T12, etc.)
+(if (null *rbd:lastLabel*)  (setq *rbd:lastLabel*  "T10-300"))   ; Fallback / last used label
+(if (null *rbd:dimLayer*)   (setq *rbd:dimLayer*   "JRK-ARROW")) ; White rings, X-lines & Leader layer
+(if (null *rbd:txtLayer*)   (setq *rbd:txtLayer*   "JRK-TEXT-1")); Green callout Text layer
+(if (null *rbd:dimStyle*)   (setq *rbd:dimStyle*   "JRK SC-30")) ; Leader DimStyle (Open 30 arrow)
+(if (null *rbd:txtStyle*)   (setq *rbd:txtStyle*   "SC-30 T1"))  ; Callout Text Style (Width 0.8)
+(if (null *rbd:ringRatio*)  (setq *rbd:ringRatio*  1.42))        ; Outer ring radius / dot radius (~42% gap)
+(if (null *rbd:txtHgt*)     (setq *rbd:txtHgt*     60.0))        ; Default callout text height (60)
+(if (null *rbd:txtWid*)     (setq *rbd:txtWid*     0.8))         ; Default callout text width factor (0.8)
 
 (defun c:rebardim ( / *error* oldCmd oldOs oldDyn undoOpen tempRings lastGroup
                       ;; --- internal helpers ---
-                      rb:ensure-layer rb:xform-4x4 rb:mat-scale rb:extract-dot
+                      rb:ensure-layer rb:ensure-textstyle rb:xform-4x4 rb:mat-scale rb:extract-dot
                       rb:make-circle rb:make-line rb:make-leader rb:make-text
                       rb:sort-cyclic4 rb:detect-pitch
                       ;; --- workflow state ---
@@ -33,9 +37,9 @@
                       promptStr nsel dotInfo dup p c r
                       q0 q1 q2 q3 r0 r1 r2 r3 pX
                       u02 d02 a0 a2 u13 d13 a1 a3
-                      effStyle effTxtH effTxtSty effTxtCol dimScl cannoVal avgR
+                      effStyle effTxtH effTxtSty effTxtCol
                       pXUcs elbUcs elbWcs goRight dogLen landWcs
-                      pitch sugLabel rawLbl finalLbl txtX txtY txtJust e )
+                      pitch sugLabel rawLbl finalLbl txtX txtY tb txtBoxW e )
 
   (setq oldCmd    (getvar "CMDECHO")
         oldOs     (getvar "OSMODE")
@@ -82,6 +86,24 @@
               (cons 2 layName) '(70 . 0) (cons 62 aci) '(6 . "Continuous")))
     )
     layName
+  )
+
+  (defun rb:ensure-textstyle (styName widFac)
+    (if (not (tblsearch "STYLE" styName))
+      (entmake
+        (list '(0 . "STYLE")
+              '(100 . "AcDbSymbolTableRecord")
+              '(100 . "AcDbTextStyleTableRecord")
+              (cons 2 styName)
+              '(70 . 0)
+              '(40 . 0.0)
+              (cons 41 (float widFac))
+              '(50 . 0.0)
+              '(71 . 0)
+              '(3 . "romans.shx")
+              '(4 . "")))
+    )
+    styName
   )
 
   ;; Transforms a 3D point (x y z) by a 4x4 homogeneous row-major matrix from (nentselp)
@@ -220,46 +242,64 @@
     )
   )
 
-  (defun rb:make-leader (pTip pElbow pLand layName dStyle)
+  (defun rb:make-leader (pTip pElbow pLand layName dStyle / ldrEnt vlaLdr)
     (if (entmake
           (list '(0 . "LEADER")
                 '(100 . "AcDbEntity")
                 (cons 8 layName)
-                '(62 . 256)
+                '(6 . "Continuous")
+                '(48 . 1.0)
+                '(62 . 256) ; ByLayer
                 '(100 . "AcDbLeader")
                 (cons 3 dStyle)
-                '(71 . 1) ; Arrowhead ON
+                '(71 . 1) ; Line with arrow
                 '(72 . 0) ; Straight leader segments
-                '(73 . 3) ; Standalone (no block/mtext hard-link offset bug)
+                '(73 . 3) ; Non-associative standalone leader
                 '(74 . 1)
-                '(75 . 0) ; Explicit 3rd landing vertex = exact 3 grips!
+                '(75 . 0) ; Explicit 3rd landing vertex = exact 3 grips
                 '(76 . 3)
                 (list 10 (float (car pTip))   (float (cadr pTip))   0.0)
                 (list 10 (float (car pElbow)) (float (cadr pElbow)) 0.0)
                 (list 10 (float (car pLand))  (float (cadr pLand))  0.0)))
-      (entlast) nil
+      (progn
+        (setq ldrEnt (entlast))
+        ;; Enforce Open 30 arrowhead via ActiveX (acArrowOpen30 = 8)
+        (if (boundp 'vlax-ename->vla-object)
+          (progn
+            (setq vlaLdr (vl-catch-all-apply 'vlax-ename->vla-object (list ldrEnt)))
+            (if (and vlaLdr (not (vl-catch-all-error-p vlaLdr)))
+              (vl-catch-all-apply 'vlax-put-property
+                (list vlaLdr 'ArrowheadType (if (boundp 'acArrowOpen30) acArrowOpen30 8)))
+            )
+          )
+        )
+        ldrEnt
+      )
+      nil
     )
   )
 
-  ;; Places single-line green callout TEXT with single bottom-left (or bottom-right) grip
-  ;; vertically centered on the leader landing line (matching JRK Screenshot 1!)
-  (defun rb:make-text (str x y txtH txtSty aciCol rightJust layName / elist)
+  ;; Places Left-justified Green callout TEXT (Layer JRK-TEXT-1, Style SC-30 T1,
+  ;; Height 60, Width 0.8, Rotation 0, Obliquing 0, Linetype Continuous, Scale 1)
+  (defun rb:make-text (str x y txtH txtWid txtSty aciCol layName / elist)
     (setq elist
       (list '(0 . "TEXT")
+            '(100 . "AcDbEntity")
             (cons 8 layName)
-            (cons 62 aciCol)
+            '(6 . "Continuous")
+            '(48 . 1.0)
+            (cons 62 aciCol) ; Green (ACI 3)
+            '(100 . "AcDbText")
             (list 10 (float x) (float y) 0.0)
             (cons 40 (float txtH))
             (cons 1 str)
             '(50 . 0.0)
-            (cons 7 txtSty)))
-    (if rightJust
-      (setq elist
-        (append elist
-          (list '(72 . 2) ; Right-justified when leader pulls left
-                (list 11 (float x) (float y) 0.0)
-                '(73 . 0))))
-    )
+            (cons 41 (float txtWid))
+            '(51 . 0.0)
+            (cons 7 txtSty)
+            '(72 . 0) ; Left justify
+            '(100 . "AcDbText")
+            '(73 . 0)))
     (if (entmake elist) (entlast) nil)
   )
 
@@ -297,10 +337,10 @@
 
   (setq keepGoing T)
   (while keepGoing
-    (princ (strcat "\n  [Active] Bar Prefix = " *rbd:prefix*
-                   " | Layer = " *rbd:dimLayer*
-                   " | Ring Ratio = " (rtos *rbd:ringRatio* 2 2)
-                   " | Last Label = " *rbd:lastLabel*))
+    (princ (strcat "\n  [Active] Prefix = " *rbd:prefix*
+                   " | Leader = " *rbd:dimLayer* " (" *rbd:dimStyle* ")"
+                   " | Text = " *rbd:txtLayer* " (" *rbd:txtStyle* ", H=" (rtos *rbd:txtHgt* 2 0) ", W=" (rtos *rbd:txtWid* 2 1) ")"
+                   " | Last = " *rbd:lastLabel*))
 
     (setq dots      nil
           tempRings nil)
@@ -329,9 +369,8 @@
        (if (and rVal (> rVal 1.0)) (setq *rbd:ringRatio* (float rVal))))
 
       ((= nsel "TextH")
-       (setq rVal (getreal (strcat "\n  Callout text height override (0 = Auto from DimStyle) <"
-                                   (if *rbd:txtHgtOv* (rtos *rbd:txtHgtOv* 2 1) "Auto") ">: ")))
-       (if rVal (setq *rbd:txtHgtOv* (if (<= rVal 0.0) nil (float rVal)))))
+       (setq rVal (getreal (strcat "\n  Callout text height <" (rtos *rbd:txtHgt* 2 1) ">: ")))
+       (if (and rVal (> rVal 0.0)) (setq *rbd:txtHgt* (float rVal))))
 
       ((= nsel "Undo")
        (if lastGroup
@@ -351,6 +390,8 @@
          (princ "\n  Could not detect a circular rebar dot there. Click directly on a rebar circle/donut.")
          (progn
            (rb:ensure-layer *rbd:dimLayer* 7)
+           (rb:ensure-layer *rbd:txtLayer* 3)
+           (rb:ensure-textstyle *rbd:txtStyle* *rbd:txtWid*)
            (vl-catch-all-apply '(lambda () (command "_.UNDO" "_Begin")))
            (setq undoOpen T)
 
@@ -488,33 +529,13 @@
                  )
                )
 
-               ;; Read active DimStyle metrics so arrow & green text scale automatically to drawing!
-               (setq effStyle (getvar "DIMSTYLE")
-                     dimScl   (float (getvar "DIMSCALE"))
-                     cannoVal (vl-catch-all-apply 'getvar '("CANNOSCALEVALUE"))
-                     avgR     (/ (apply '+ (mapcar 'cadr dots)) (float (length dots))))
-               (if (<= dimScl 0.0)
-                 (setq dimScl
-                   (if (and (not (vl-catch-all-error-p cannoVal))
-                            (numberp cannoVal)
-                            (> cannoVal 0.0))
-                     (/ 1.0 (float cannoVal))
-                     1.0
-                   )
-                 )
-               )
-               (setq effTxtH   (if *rbd:txtHgtOv*
-                                 *rbd:txtHgtOv*
-                                 (max (* 2.2 avgR)
-                                      (* (float (getvar "DIMTXT")) dimScl)))
-                     effTxtSty (if (and (getvar "DIMTXSTY") (tblsearch "STYLE" (getvar "DIMTXSTY")))
-                                 (getvar "DIMTXSTY")
-                                 (getvar "TEXTSTYLE"))
-                     effTxtCol (getvar "DIMCLRT"))
-               ;; Default text color to Green (ACI 3) matching JRK "T10-300" if DimStyle text is ByBlock/ByLayer
-               (if (or (null effTxtCol) (= effTxtCol 0) (= effTxtCol 256))
-                 (setq effTxtCol 3)
-               )
+               ;; Resolve exact JRK Leader & Text properties (matching template properties)
+               (setq effStyle  (if (tblsearch "DIMSTYLE" *rbd:dimStyle*)
+                                 *rbd:dimStyle*
+                                 (getvar "DIMSTYLE"))
+                     effTxtH   *rbd:txtHgt*
+                     effTxtSty *rbd:txtStyle*
+                     effTxtCol 3) ; Explicit Green (ACI 3)
 
                ;; Prompt user for Leader Elbow Point (rubber-band anchored at X-crossing pX!)
                (setq pXUcs  (trans (list (car pX) (cadr pX) 0.0) 0 1)
@@ -555,14 +576,25 @@
                                     (vl-string-trim " \t" rawLbl))
                          *rbd:lastLabel* finalLbl)
 
-                   ;; Create 3-grip Open-30 Leader + vertically centered Green Callout Text
+                   ;; Create 3-grip Open-30 Leader on JRK-ARROW (JRK SC-30) + Left-justified Green Text on JRK-TEXT-1 (SC-30 T1, H=60, W=0.8)
                    (setvar "OSMODE" 0)
                    (setq e (rb:make-leader pX elbWcs landWcs *rbd:dimLayer* effStyle))
                    (if e (setq curGroup (cons e curGroup)))
 
-                   (setq txtX (+ (car landWcs) (if goRight (* 0.22 effTxtH) (- (* 0.22 effTxtH))))
-                         txtY (- (cadr landWcs) (* 0.50 effTxtH))
-                         e    (rb:make-text finalLbl txtX txtY effTxtH effTxtSty effTxtCol (not goRight) *rbd:dimLayer*))
+                   (if goRight
+                     (setq txtX (+ (car landWcs) (* 0.25 effTxtH)))
+                     (progn
+                       (setq tb (textbox (list '(0 . "TEXT")
+                                               (cons 1 finalLbl)
+                                               (cons 7 effTxtSty)
+                                               (cons 40 effTxtH)
+                                               (cons 41 *rbd:txtWid*))))
+                       (setq txtBoxW (if tb (- (car (cadr tb)) (car (car tb))) (* (strlen finalLbl) effTxtH *rbd:txtWid* 0.72))
+                             txtX    (- (car landWcs) (* 0.25 effTxtH) txtBoxW))
+                     )
+                   )
+                   (setq txtY (- (cadr landWcs) (* 0.50 effTxtH))
+                         e    (rb:make-text finalLbl txtX txtY effTxtH *rbd:txtWid* effTxtSty effTxtCol *rbd:txtLayer*))
                    (if e (setq curGroup (cons e curGroup)))
 
                    (setvar "OSMODE" oldOs)
@@ -572,7 +604,8 @@
                    (setq undoOpen nil)
 
                    (princ (strcat "\n  -> Created " (itoa (length dots)) "-bar X-spider callout \""
-                                  finalLbl "\" on \"" *rbd:dimLayer* "\"."))
+                                  finalLbl "\" (Leader: " *rbd:dimLayer* "/" effStyle
+                                  ", Text: " *rbd:txtLayer* "/" effTxtSty " H=" (rtos effTxtH 2 0) ")."))
                  )
                )
              )

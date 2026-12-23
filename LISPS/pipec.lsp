@@ -72,10 +72,20 @@
 
   ;; Helper to restore UCS to Previous and reset system variables
   (defun restore-session ()
-    (repeat 3 (if (> (getvar "CMDACTIVE") 0) (command)))
+    (repeat 3
+      (if (> (getvar "CMDACTIVE") 0)
+        (if (boundp 'command-s)
+          (vl-catch-all-apply '(lambda () (command-s)))
+          (vl-catch-all-apply '(lambda () (command)))
+        )
+      )
+    )
     (if ucsChanged
       (progn
-        (command "_.UCS" "_Previous")
+        (if (boundp 'command-s)
+          (vl-catch-all-apply '(lambda () (command-s "_.UCS" "_Previous")))
+          (vl-catch-all-apply '(lambda () (command "_.UCS" "_Previous")))
+        )
         (setq ucsChanged nil)
       )
     )
@@ -275,8 +285,8 @@
                     (- txtAngRad (/ pi 2.0))
                     (+ txtAngRad (/ pi 2.0))))
 
-    (setq arrowPt  (polar sPt perpAng sumpRad)
-          cornerPt (polar arrowPt perpAng mlLeadLen)
+    (setq arrowPt  sPt
+          cornerPt (polar sPt perpAng (+ sumpRad mlLeadLen))
           dx       (if (= (strcase mlJustify) "LEFT") 10.0 -10.0))
 
     ;; Engine 1: Try UCS-translated _.MLEADER command
@@ -336,8 +346,8 @@
     (setq perpAng (if (= (strcase mlSide) "RIGHT")
                     (- txtAngRad (/ pi 2.0))
                     (+ txtAngRad (/ pi 2.0))))
-    (setq arrowPt  (polar sPt perpAng sumpRad)
-          cornerPt (polar arrowPt perpAng mlLeadLen))
+    (setq arrowPt  sPt
+          cornerPt (polar sPt perpAng (+ sumpRad mlLeadLen)))
 
     (mk (list '(0 . "LINE") '(100 . "AcDbEntity") '(100 . "AcDbLine")
               (cons 8 mlLayer) (cons 10 arrowPt) (cons 11 cornerPt)))

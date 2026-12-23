@@ -2,16 +2,18 @@
 ;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite
 ;;; MODULE      : ewfill.lsp
 ;;; COMMAND     : EWFILL (Aliases: LVLFILL, GAPFILL, INTERPLVL)
-;;; DESCRIPTION : Earthwork & Road Proposed Level Gap Filler / Interpolator (v2.0)
-;;;               - Auto-detects Drawing Units (mm vs m) from clicked text height
-;;;               - Supports TEXT, MTEXT, MULTILEADER, Block ATTRIB & Manual Points
-;;;               - 3 Fill Modes:
-;;;                   1. Auto-Even Gaps (uniform gaps <= 100m, no awkward remainder)
-;;;                   2. Fixed Interval (e.g. exact 100m steps)
-;;;                   3. Manual Equal Gaps (divide span into N equal gaps)
-;;;               - Optional Polyline Path mode to follow curved road alignments
-;;;               - Safe MTEXT/MULTILEADER property extraction (fixes DXF 41=0 bug)
-;;;               - Mathematically centered Rotated Box & strict 0.00 formatting
+;;; DESCRIPTION : Manhole Ground Level (GL) & Earthwork Level Interpolator (v3.0)
+;;;               - Pick 2 levels (Start GL & End GL from TEXT/MTEXT/MLEADER/ATTRIB
+;;;                 or manual Point), then enter how many manholes (or pipe spans)
+;;;               - 2 Counting Modes:
+;;;                   1. Inclusive (Total Manholes n >= 2 -> n - 1 equal spans)
+;;;                   2. Spans     (Pipe Spans n >= 1 -> n + 1 total manholes)
+;;;               - 2 dp or 3 dp decimal precision (default 3 dp)
+;;;               - Forces exact End GL on final node (zero floating-point drift)
+;;;               - Prints dGL (Rising/Falling/Flat), step/span & full MH node list
+;;;               - Auto-creates evenly spaced intermediate level TEXT entities in CAD
+;;;                 matching source Layer, Style, Height, Width, Prefix & Suffix
+;;;               - Optional Polyline path mode, Rotated Box, Spot marker & Undo
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD, ZWCAD)
 ;;; ==========================================================================
 
@@ -19,34 +21,32 @@
 
 (defun c:ewfill ( / *error* oldCmd oldOs oldDimzin undoStarted
                     ;; --- settings & state ---
-                    unitsMode unitsPerM fillMode stepDistM numGaps
+                    countMode mhCount decPlaces
                     drawSpot drawBox boxPadFactor alignToLine
                     ;; --- helper functions ---
-                    ef:trim ef:fmt2dec ef:ceil ef:strip-mtext-codes
+                    ef:trim ef:fmtdec ef:strip-mtext-codes
                     get-text-raw extract-mtext-width parse-level-str
                     get-entity-center-wcs get-text-props draw-centered-box
                     get-poly-pts-wcs get-poly-total-len get-poly-pt-and-ang-at-dist
-                    pick-level-or-point ask-fill-method
+                    pick-level-or-point ask-manhole-count
                     ;; --- working variables ---
                     loop p1Data p2Data pt1 pt2 z1 z2 preStr sufStr
                     refEnt props txtLay txtSty txtHgt txtWid txtCol srcAng
-                    usePoly polySel polyEnt polyPts totalUnits totalM
-                    ang txtAng slopePct slopeRatio
-                    ptsList dM k nAutoGaps ratio zVal pIns segAng fullStr
-                    stepEnts history lastStep e ans fillChoice )
+                    usePoly polySel polyEnt polyPts totalUnits
+                    ang txtAng dGL dirStr numSpans totalNodes stepZ
+                    k ratio zVal pIns segAng fullStr
+                    stepEnts history lastStep e ans countRes )
 
   ;; =========================================================================
-  ;; 1. DEFAULT SETTINGS (Auto-Units + Live Toggles)
+  ;; 1. DEFAULT SETTINGS
   ;; =========================================================================
-  (setq unitsMode    "AUTO"   ;; "AUTO" detects mm vs m from text height; or "MM" / "M"
-        unitsPerM    1000.0   ;; Active CAD units per meter (1000.0 = mm, 1.0 = m)
-        fillMode     "EVEN"   ;; "EVEN" = Uniform gaps <= stepDistM, "DIST" = Exact stepDistM, "GAPS" = Manual N gaps
-        stepDistM    100.0    ;; Default spacing in meters (100m)
-        numGaps      4        ;; Default number of equal gaps in "GAPS" mode
-        drawSpot     "No"     ;; "Yes" = Draw cross/circle spot marker at exact point
-        drawBox      "No"     ;; "Yes" = Draw centered rotated rectangular box around text
-        boxPadFactor 0.35     ;; Box padding factor (x Text Height)
-        alignToLine  "Yes")   ;; "Yes" = Align text along path, "No" = Match source text rotation
+  (setq countMode    "INCLUSIVE" ;; "INCLUSIVE" = Total Manholes (n>=2 -> n-1 spans) | "SPANS" = Pipe Spans (n>=1 -> n+1 MHs)
+        mhCount      5           ;; Default count remembered across runs
+        decPlaces    3           ;; Decimal places: 2 or 3 (default 3 dp)
+        drawSpot     "No"        ;; "Yes" = Draw cross/circle spot marker at exact point
+        drawBox      "No"        ;; "Yes" = Draw centered rotated rectangular box around text
+        boxPadFactor 0.35        ;; Box padding factor (x Text Height)
+        alignToLine  "Yes")      ;; "Yes" = Align text along path, "No" = Match source text rotation
 
   (setq oldCmd      (getvar "CMDECHO")
         oldOs       (getvar "OSMODE")
@@ -94,16 +94,10 @@
     )
   )
 
-  ;; Ceiling function for positive reals (e.g. 3.01 -> 4, 3.0 -> 3)
-  (defun ef:ceil (x / n)
-    (setq n (fix x))
-    (if (> (- x (float n)) 1.0e-6) (1+ n) n)
-  )
-
-  ;; Strict 2-decimal formatter (27 -> "27.00", 27.5 -> "27.50")
-  (defun ef:fmt2dec (val / s dotPos decLen)
+  ;; Strict N-decimal formatter (e.g. dp=3: 61 -> "61.000", dp=2: 61.5 -> "61.50")
+  (defun ef:fmtdec (val dp / s dotPos decLen)
     (setvar "DIMZIN" 0)
-    (setq s (rtos (if (numberp val) val 0.0) 2 2))
+    (setq s (rtos (if (numberp val) (float val) 0.0) 2 dp))
     (if (= (substr s 1 1) ".")
       (setq s (strcat "0" s))
     )
@@ -112,10 +106,18 @@
     )
     (setq dotPos (vl-string-search "." s))
     (if (null dotPos)
-      (strcat s ".00")
+      (progn
+        (if (> dp 0)
+          (progn
+            (setq s (strcat s "."))
+            (repeat dp (setq s (strcat s "0")))
+          )
+        )
+        s
+      )
       (progn
         (setq decLen (- (strlen s) dotPos 1))
-        (while (< decLen 2)
+        (while (< decLen dp)
           (setq s      (strcat s "0")
                 decLen (1+ decLen))
         )
@@ -339,7 +341,7 @@
     (if (null ent)
       (list (getvar "CLAYER")
             (getvar "TEXTSTYLE")
-            (if (> (getvar "TEXTSIZE") 0.0) (getvar "TEXTSIZE") (* 2.0 unitsPerM))
+            (if (> (getvar "TEXTSIZE") 0.0) (getvar "TEXTSIZE") 2000.0)
             0.85
             nil
             0.0)
@@ -363,10 +365,10 @@
                      (cond
                        ((and (assoc 41 ed) (> (cdr (assoc 41 ed)) 0.0)) (cdr (assoc 41 ed)))
                        ((and (assoc 140 ed) (> (cdr (assoc 140 ed)) 0.0)) (cdr (assoc 140 ed)))
-                       (T (* 2.0 unitsPerM))))
+                       (T (if (> (getvar "TEXTSIZE") 0.0) (getvar "TEXTSIZE") 2000.0))))
                     ((and (assoc 40 ed) (> (cdr (assoc 40 ed)) 0.0))
                      (cdr (assoc 40 ed)))
-                    (T (* 2.0 unitsPerM))))
+                    (T (if (> (getvar "TEXTSIZE") 0.0) (getvar "TEXTSIZE") 2000.0))))
 
         ;; Width Factor (ONLY DXF 41 on TEXT/ATTRIB; for MTEXT extract \W...; or style DXF 41)
         (setq styRec (tblsearch "STYLE" sty)
@@ -510,7 +512,7 @@
     (while (not done)
       (setvar "ERRNO" 0)
       (if allowOpts
-        (initget "Point Units Box Spot Align Undo Exit")
+        (initget "Point Mode Decimals Box Spot Align Undo Exit")
         (initget "Point Exit")
       )
       (setq sel (entsel tagPrompt))
@@ -520,7 +522,7 @@
         ((or (= sel "Exit") (and (null sel) (= errCode 52)))
          (setq done "EXIT"))
 
-        ((member sel '("Units" "Box" "Spot" "Align" "Undo"))
+        ((member sel '("Mode" "Decimals" "Box" "Spot" "Align" "Undo"))
          (setq done sel))
 
         ((= sel "Point")
@@ -569,7 +571,7 @@
                (progn
                  (setq wcsPt (get-entity-center-wcs e))
                  (princ (strcat "\n>> Picked Level: "
-                                (nth 1 parsed) (ef:fmt2dec (nth 0 parsed)) (nth 2 parsed)))
+                                (nth 1 parsed) (ef:fmtdec (nth 0 parsed) decPlaces) (nth 2 parsed)))
                  (setq done (list wcsPt (nth 0 parsed) (nth 1 parsed) (nth 2 parsed) e raw))
                )
                (princ (strcat "\n>> No numeric level found in \"" raw "\". Click a valid level text or type [P] for Point."))
@@ -583,63 +585,71 @@
     done
   )
 
-  ;; Interactive post-pick prompt: shows exact distance & lets user confirm, type a step, or switch mode
-  (defun ask-fill-method (totalM / defLabel ans nVal)
-    (setq defLabel
+  ;; Interactive Step 3: Ask how many manholes (Inclusive) or pipe spans (Spans)
+  ;; Validates n >= 2 in Inclusive mode and n >= 1 in Spans mode
+  (defun ask-manhole-count ( / loopAsk ans minN modeTag)
+    (setq loopAsk T ans nil)
+    (while loopAsk
+      (setq minN    (if (= countMode "INCLUSIVE") 2 1)
+            modeTag (if (= countMode "INCLUSIVE")
+                      "Total Manholes (Inclusive, >=2)"
+                      "Pipe Spans (>=1)"))
+      (if (< mhCount minN) (setq mhCount minN))
+      (initget "Mode Decimals Poly Cancel")
+      (setq ans
+        (getint
+          (strcat "\n[3/3] Number of " modeTag
+                  " [Mode/Decimals/Poly/Cancel] <" (itoa mhCount) ">: ")))
       (cond
-        ((= fillMode "EVEN") (strcat "Even <= " (rtos stepDistM 2 1) "m [" (itoa (max 1 (ef:ceil (/ totalM stepDistM)))) " gaps]"))
-        ((= fillMode "DIST") (strcat "Exact every " (rtos stepDistM 2 1) "m"))
-        (T                   (strcat (itoa numGaps) " Equal Gaps (" (ef:fmt2dec (/ totalM (float numGaps))) "m each)"))
+        ((= ans "Cancel")
+         (setq ans nil loopAsk nil))
+
+        ((= ans "Poly")
+         (setq ans "POLY" loopAsk nil))
+
+        ((= ans "Mode")
+         (setq countMode (if (= countMode "INCLUSIVE") "SPANS" "INCLUSIVE"))
+         (princ (strcat "\n>> Counting Mode switched to: "
+                        (if (= countMode "INCLUSIVE")
+                          "INCLUSIVE (Total Manholes: n MHs -> n-1 equal spans)"
+                          "SPANS (Pipe Spans: n spans -> n+1 total MHs)"))))
+
+        ((= ans "Decimals")
+         (setq decPlaces (if (= decPlaces 3) 2 3))
+         (princ (strcat "\n>> Decimal Places set to: " (itoa decPlaces) " dp")))
+
+        ((null ans)
+         (setq ans mhCount loopAsk nil))
+
+        ((< ans minN)
+         (princ (strcat "\n>> Invalid count: must be >= " (itoa minN)
+                        " in " countMode " mode.")))
+
+        (T
+         (setq mhCount ans loopAsk nil))
       )
     )
-    (initget 6 "Even Distance Gaps Poly Cancel")
-    (setq ans (getreal (strcat "\nFill method [Even/Distance/Gaps/Poly/Cancel] or type Interval in meters <" defLabel ">: ")))
-    (cond
-      ((= ans "Cancel") nil)
-      ((= ans "Poly") "POLY")
-      ((numberp ans)
-       (setq stepDistM ans)
-       (if (= fillMode "GAPS") (setq fillMode "EVEN"))
-       T)
-      ((= ans "Even")
-       (setq fillMode "EVEN")
-       (initget 6)
-       (setq nVal (getreal (strcat "\nMax gap spacing in meters (auto-splits evenly) <" (rtos stepDistM 2 1) ">: ")))
-       (if nVal (setq stepDistM nVal))
-       T)
-      ((= ans "Distance")
-       (setq fillMode "DIST")
-       (initget 6)
-       (setq nVal (getreal (strcat "\nExact fixed interval in meters (e.g. 100, 50, 25) <" (rtos stepDistM 2 1) ">: ")))
-       (if nVal (setq stepDistM nVal))
-       T)
-      ((= ans "Gaps")
-       (setq fillMode "GAPS")
-       (initget 6)
-       (setq nVal (getint (strcat "\nNumber of equal gaps between the 2 levels (e.g. 4 gaps = 3 levels) <" (itoa numGaps) ">: ")))
-       (if nVal (setq numGaps nVal))
-       T)
-      (T T)
-    )
+    ans
   )
 
   ;; =========================================================================
   ;; 6. MAIN INTERACTIVE LOOP
   ;; =========================================================================
   (princ "\n==================================================================")
-  (princ "\n  EWFILL v2.0 : Earthwork Proposed Level Gap Filler & Interpolator")
-  (princ "\n  1. Click Start Level Text (or type P for manual Point)")
-  (princ "\n  2. Click End Level Text   (or type P for manual Point)")
-  (princ "\n  3. Confirm Interval / Equal Gaps (or follow a curved Polyline)")
+  (princ "\n  EWFILL v3.0 : Manhole GL & Level Interpolator")
+  (princ "\n  1. Pick Start Level Text (or type P for manual Point)")
+  (princ "\n  2. Pick End Level Text   (or type P for manual Point)")
+  (princ "\n  3. Enter Number of Manholes (auto-calculates & creates texts)")
   (princ "\n==================================================================")
 
-  (setq history nil loop T preStr "FFL " sufStr "")
+  (setq history nil loop T preStr "GL " sufStr "")
 
   (while loop
     (setq p1Data
       (pick-level-or-point
-        (strcat "\n[1/2] Click Start Proposed Level Text [Point/Units/Box/Spot/Align/Undo] <Exit> "
-                "(Units:" unitsMode
+        (strcat "\n[1/3] Pick Start Level Text [Point/Mode/Decimals/Box/Spot/Align/Undo] <Exit> "
+                "(Mode:" countMode
+                ", " (itoa decPlaces) "dp"
                 ", Box:" drawBox
                 ", Spot:" drawSpot "): ")
         preStr
@@ -649,15 +659,16 @@
       ((or (null p1Data) (= p1Data "EXIT"))
        (setq loop nil))
 
-      ((= p1Data "Units")
-       (initget "Auto Millimeters Meters")
-       (setq ans (getkword "\nDrawing units scale [Auto / Millimeters (1m=1000) / Meters (1m=1)] <Auto>: "))
-       (cond
-         ((= ans "Meters")      (setq unitsMode "M"    unitsPerM 1.0))
-         ((= ans "Millimeters") (setq unitsMode "MM"   unitsPerM 1000.0))
-         (T                     (setq unitsMode "AUTO" unitsPerM 1000.0))
-       )
-       (princ (strcat "\n>> Units mode set to: " unitsMode)))
+      ((= p1Data "Mode")
+       (setq countMode (if (= countMode "INCLUSIVE") "SPANS" "INCLUSIVE"))
+       (princ (strcat "\n>> Counting Mode set to: "
+                      (if (= countMode "INCLUSIVE")
+                        "INCLUSIVE (Total Manholes: n MHs -> n-1 equal spans)"
+                        "SPANS (Pipe Spans: n spans -> n+1 total MHs)"))))
+
+      ((= p1Data "Decimals")
+       (setq decPlaces (if (= decPlaces 3) 2 3))
+       (princ (strcat "\n>> Decimal Places set to: " (itoa decPlaces) " dp")))
 
       ((= p1Data "Box")
        (setq drawBox (if (= drawBox "Yes") "No" "Yes"))
@@ -692,8 +703,8 @@
 
        (setq p2Data
          (pick-level-or-point
-           (strcat "\n[2/2] Click End Proposed Level Text (Start = "
-                   preStr (ef:fmt2dec z1) sufStr
+           (strcat "\n[2/3] Pick End Level Text (Start = "
+                   preStr (ef:fmtdec z1 decPlaces) sufStr
                    ") [Point] <Cancel>: ")
            preStr
            nil))
@@ -717,18 +728,9 @@
                  txtCol (nth 4 props)
                  srcAng (nth 5 props))
 
-           ;; Auto-detect Millimeters vs Meters from text height (e.g. hgt=1500 -> mm, hgt=2.0 -> m)
-           (if (= unitsMode "AUTO")
-             (if (< txtHgt 50.0)
-               (setq unitsPerM 1.0)
-               (setq unitsPerM 1000.0)
-             )
-           )
-
            (setq usePoly    nil
                  polyPts    nil
-                 totalUnits (distance pt1 pt2)
-                 totalM     (/ totalUnits unitsPerM))
+                 totalUnits (distance pt1 pt2))
 
            (if (< totalUnits 1.0e-4)
              (princ "\n>> Start and End points are identical. Cancelled.")
@@ -736,37 +738,32 @@
                ;; Visual rubber-band preview line between Start & End
                (grdraw (trans pt1 0 1) (trans pt2 0 1) 3 1)
 
-               (setq slopePct   (* (/ (- z2 z1) totalM) 100.0)
-                     slopeRatio (if (> (abs (- z2 z1)) 1.0e-5)
-                                  (strcat "1:" (rtos (abs (/ totalM (- z2 z1))) 2 0))
-                                  "FLAT"))
+               (setq dGL    (- z2 z1)
+                     dirStr (cond ((> dGL 1.0e-6) "Rising")
+                                  ((< dGL -1.0e-6) "Falling")
+                                  (T "Flat")))
 
-               (princ (strcat "\n>> Span: " (ef:fmt2dec totalM) "m"
-                              " (" (if (= unitsPerM 1000.0) "mm" "m") " drawing)"
-                              " | " preStr (ef:fmt2dec z1) sufStr " -> " preStr (ef:fmt2dec z2) sufStr
-                              " | dZ = " (if (>= (- z2 z1) 0.0) "+" "") (ef:fmt2dec (- z2 z1)) "m"
-                              " (" (ef:fmt2dec slopePct) "% / " slopeRatio ")"))
+               (princ (strcat "\n>> " preStr (ef:fmtdec z1 decPlaces) sufStr
+                              " -> " preStr (ef:fmtdec z2 decPlaces) sufStr
+                              " | dGL = " (if (>= dGL 0.0) "+" "") (ef:fmtdec dGL decPlaces) "m (" dirStr ")"))
 
-               ;; Ask how to fill the gap (or press Enter for quick default, or P for Polyline)
-               (setq fillChoice (ask-fill-method totalM))
+               ;; Step 3: Ask how many manholes / spans (or P for Polyline path)
+               (setq countRes (ask-manhole-count))
 
-               ;; If user chose Polyline path, pick alignment polyline and re-measure totalM
-               (if (= fillChoice "POLY")
+               (if (= countRes "POLY")
                  (progn
-                   (setq polySel (entsel "\n>> Select Road/Earthwork Polyline or Line to follow: "))
+                   (setq polySel (entsel "\n>> Select Road/Pipe Polyline or Line to follow: "))
                    (if (and polySel (member (cdr (assoc 0 (entget (car polySel)))) '("LWPOLYLINE" "POLYLINE" "LINE")))
                      (progn
                        (setq polyEnt    (car polySel)
                              polyPts    (get-poly-pts-wcs polyEnt pt1)
                              totalUnits (get-poly-total-len polyPts)
-                             totalM     (/ totalUnits unitsPerM)
                              usePoly    T)
-                       (princ (strcat "\n>> Polyline Length: " (ef:fmt2dec totalM) "m."))
-                       (setq fillChoice (ask-fill-method totalM))
+                       (setq countRes (ask-manhole-count))
                      )
                      (progn
                        (princ "\n>> Invalid polyline selected. Cancelled.")
-                       (setq fillChoice nil)
+                       (setq countRes nil)
                      )
                    )
                  )
@@ -774,65 +771,56 @@
 
                (redraw)
 
-               (if fillChoice
+               (if (and countRes (numberp countRes))
                  (progn
-                   ;; Build list of intermediate distances (in meters)
-                   (setq ptsList nil)
-                   (cond
-                     ;; Mode 1: Auto-Even Gaps (automatically divides span into uniform gaps <= stepDistM)
-                     ((= fillMode "EVEN")
-                      (setq nAutoGaps (ef:ceil (/ totalM stepDistM)))
-                      (if (> nAutoGaps 1)
-                        (progn
-                          (setq k 1)
-                          (while (< k nAutoGaps)
-                            (setq dM      (* totalM (/ (float k) (float nAutoGaps)))
-                                  ptsList (append ptsList (list dM))
-                                  k       (1+ k))
-                          )
-                        )
-                      ))
-
-                     ;; Mode 2: Exact Fixed Interval (e.g. 100m, 200m, 300m...)
-                     ((= fillMode "DIST")
-                      (setq dM stepDistM)
-                      (while (< dM (- totalM (* stepDistM 0.05)))
-                        (setq ptsList (append ptsList (list dM))
-                              dM      (+ dM stepDistM))
-                      ))
-
-                     ;; Mode 3: Manual Number of Equal Gaps
-                     ((= fillMode "GAPS")
-                      (setq k 1)
-                      (while (< k numGaps)
-                        (setq dM      (* totalM (/ (float k) (float numGaps)))
-                              ptsList (append ptsList (list dM))
-                              k       (1+ k))
-                      ))
+                   (if (= countMode "INCLUSIVE")
+                     (setq totalNodes countRes
+                           numSpans   (1- countRes))
+                     (setq numSpans   countRes
+                           totalNodes (1+ countRes))
                    )
+                   (setq stepZ (/ dGL (float numSpans)))
 
-                   (if (null ptsList)
-                     (princ (strcat "\n>> Total distance (" (ef:fmt2dec totalM)
-                                    "m) is shorter than " (ef:fmt2dec stepDistM)
-                                    "m. Type a smaller interval or use [Gaps] (and check [Units] mm vs m)."))
+                   ;; Print full Manhole GL Interpolation Summary in Command Line
+                   (princ "\n------------------------------------------------------------------")
+                   (princ (strcat "\n  Mode: " countMode
+                                  " | Manholes: " (itoa totalNodes)
+                                  " | Spans: " (itoa numSpans)
+                                  " | Step: " (if (>= stepZ 0.0) "+" "") (ef:fmtdec stepZ decPlaces) " m/span"
+                                  " | dGL: " (if (>= dGL 0.0) "+" "") (ef:fmtdec dGL decPlaces) " m (" dirStr ")"))
+                   (setq k 0)
+                   (while (< k totalNodes)
+                     ;; Force exact End GL on final node to avoid floating-point drift
+                     (setq zVal (if (= k (1- totalNodes)) z2 (+ z1 (* (float k) stepZ))))
+                     (princ (strcat "\n    MH " (itoa (1+ k)) " : " (ef:fmtdec zVal decPlaces) " m"
+                                    (cond ((= k 0) "  [Start]")
+                                          ((= k (1- totalNodes)) "  [End]")
+                                          (T ""))))
+                     (setq k (1+ k))
+                   )
+                   (princ "\n------------------------------------------------------------------")
+
+                   ;; Create intermediate level TEXT entities (k = 1 .. totalNodes - 2)
+                   (if (> totalNodes 2)
                      (progn
                        (command "_.UNDO" "_Begin")
                        (setq undoStarted T
                              stepEnts    nil
-                             ang         (angle pt1 pt2))
+                             ang         (angle pt1 pt2)
+                             k           1)
 
-                       (foreach dM ptsList
-                         (setq ratio   (/ dM totalM)
-                               zVal    (+ z1 (* (- z2 z1) ratio))
-                               fullStr (strcat preStr (ef:fmt2dec zVal) sufStr))
+                       (while (< k (1- totalNodes))
+                         (setq ratio   (/ (float k) (float numSpans))
+                               zVal    (+ z1 (* (float k) stepZ))
+                               fullStr (strcat preStr (ef:fmtdec zVal decPlaces) sufStr))
 
                          (if usePoly
                            (progn
-                             (setq ans    (get-poly-pt-and-ang-at-dist polyPts (* dM unitsPerM))
+                             (setq ans    (get-poly-pt-and-ang-at-dist polyPts (* totalUnits ratio))
                                    pIns   (car ans)
                                    segAng (cadr ans))
                            )
-                           (setq pIns   (polar pt1 ang (* dM unitsPerM))
+                           (setq pIns   (polar pt1 ang (* totalUnits ratio))
                                  segAng ang)
                          )
 
@@ -885,17 +873,17 @@
                              )
                            )
                          )
+                         (setq k (1+ k))
                        )
 
                        (command "_.UNDO" "_End")
                        (setq undoStarted nil
                              history     (cons stepEnts history))
 
-                       (princ (strcat "\n>> Filled " (itoa (length ptsList))
-                                      " intermediate level(s) across " (ef:fmt2dec totalM) "m"
-                                      " (spacing: " (ef:fmt2dec (car ptsList)) "m)"
-                                      " | dZ = " (if (>= (- z2 z1) 0.0) "+" "") (ef:fmt2dec (- z2 z1)) "m."))
+                       (princ (strcat "\n>> Created " (itoa (- totalNodes 2))
+                                      " intermediate level text(s) between Start & End."))
                      )
+                     (princ "\n>> 2 manholes = 1 span (Start & End only; no intermediate texts needed).")
                    )
                  )
                )
@@ -917,5 +905,5 @@
 (defun c:lvlfill ()   (c:ewfill))
 (defun c:gapfill ()   (c:ewfill))
 (defun c:interplvl () (c:ewfill))
-(princ "\nEWFILL v2.0 loaded. Type EWFILL, LVLFILL, GAPFILL, or INTERPLVL to run.")
+(princ "\nEWFILL v3.0 loaded. Type EWFILL, LVLFILL, GAPFILL, or INTERPLVL to run.")
 (princ)

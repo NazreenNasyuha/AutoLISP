@@ -191,7 +191,8 @@
                     (if (or (/= l1 "") (/= l2 "") (/= l3 "") (/= l4 ""))
                       (progn
                         ;; Pre-compute height so every sign in the row is cleanly TOP-aligned (zero overlap!)
-                        (setq panH (cadr (atj:calc-sign-dims pId (list l1 l2 l3 l4) H T arr)))
+                        ;; Preserve exact CSV casing (autoCase=nil) so CAPS vs Title Case routes each word's table accurately!
+                        (setq panH (cadr (atj:calc-sign-dims pId (list l1 l2 l3 l4) H nil arr nil)))
                         (setq out
                           (atj:build-signboard
                             (list curX (- curY panH))
@@ -200,10 +201,11 @@
                             H
                             spBand
                             cway
-                            T
+                            nil
                             arr
                             T
                             sRef
+                            nil
                           )
                         )
                         (setq panW       (cdr (assoc "WIDTH"  out))

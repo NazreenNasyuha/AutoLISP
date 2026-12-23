@@ -21,7 +21,7 @@
 
 ;; Persistent session settings (defaults tuned to JRK Staircase Detail Template)
 (if (null *sbar:spacing*)   (setq *sbar:spacing*   300.0))    ; e.g. T10-300 (300mm c/c)
-(if (null *sbar:dotDia*)    (setq *sbar:dotDia*    25.0))     ; visual rebar dot OD in mm
+(if (null *sbar:dotDia*)    (setq *sbar:dotDia*    20.0))     ; rebar dot OD in mm (radius 10 default; asked at start)
 (if (null *sbar:edgeClear*) (setq *sbar:edgeClear* 50.0))     ; min end clearance from bends
 (if (null *sbar:alignMode*) (setq *sbar:alignMode* "Center")) ; "Center" or "Start"
 (if (null *sbar:layerMode*) (setq *sbar:layerMode* "MATCH"))  ; "MATCH" picked bar layer or custom
@@ -332,18 +332,22 @@
   (princ "\n  STAIRBAR - Staircase Rebar Rectangular Array Generator        ")
   (princ "\n================================================================")
 
+  ;; Ask the rebar dot (circle) radius up front; Enter keeps the last value (default 10)
+  (setq rVal (getreal (strcat "\n  Rebar circle radius in mm <" (rtos (* 0.5 *sbar:dotDia*) 2 1) ">: ")))
+  (if (and rVal (> rVal 0.0)) (setq *sbar:dotDia* (* 2.0 (float rVal))))
+
   (setq keepGoing T)
   (while keepGoing
     (princ (strcat "\n  [Active] Spacing = " (rtos *sbar:spacing* 2 0) " mm"
-                   " | Dot OD = " (rtos *sbar:dotDia* 2 1) " mm"
+                   " | Radius = " (rtos (* 0.5 *sbar:dotDia*) 2 1) " mm"
                    " | End Clear = " (rtos *sbar:edgeClear* 2 0) " mm"
                    " | Align = " *sbar:alignMode*
                    " | Layer = " *sbar:layerMode*))
 
-    (initget "Spacing Dia PickDot Offset Align Layer Undo")
+    (initget "Spacing Radius PickDot Offset Align Layer Undo")
     (setq sel
       (entsel
-        "\nSelect staircase rebar line/segment [Spacing/Dia/PickDot/Offset/Align/Layer/Undo] <Exit>: "))
+        "\nSelect staircase rebar line/segment [Spacing/Radius/PickDot/Offset/Align/Layer/Undo] <Exit>: "))
 
     (cond
       ;; Press Enter / Space / Right-click -> Exit cleanly
@@ -357,10 +361,10 @@
        (if (and rVal (> rVal 0.0)) (setq *sbar:spacing* (float rVal))))
 
       ;; --- Option: Dot Diameter ---
-      ((= sel "Dia")
-       (setq rVal (getreal (strcat "\n  Enter rebar section dot diameter in mm <"
-                                   (rtos *sbar:dotDia* 2 1) ">: ")))
-       (if (and rVal (> rVal 0.0)) (setq *sbar:dotDia* (float rVal))))
+      ((= sel "Radius")
+       (setq rVal (getreal (strcat "\n  Enter rebar circle radius in mm <"
+                                   (rtos (* 0.5 *sbar:dotDia*) 2 1) ">: ")))
+       (if (and rVal (> rVal 0.0)) (setq *sbar:dotDia* (* 2.0 (float rVal)))))
 
       ;; --- Option: PickDot (Measure existing dot from template!) ---
       ((= sel "PickDot")

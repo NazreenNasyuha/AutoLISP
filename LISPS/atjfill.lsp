@@ -95,6 +95,7 @@
               (setq initAlist
                 (list
                   (cons "PRESET" (nth 2 oxd))
+                  (cons "FONT"   (nth 3 oxd))
                   (cons "SPEED"  (nth 4 oxd))
                   (cons "CWAY"   (nth 5 oxd))
                   (cons "HEIGHT" (atof (nth 6 oxd)))
@@ -126,6 +127,7 @@
                       (cdr (assoc "ARROW"  dlgRes))
                       (cdr (assoc "SPEC"   dlgRes))
                       (cdr (assoc "REF"    dlgRes))
+                      (cdr (assoc "FONT"   dlgRes))
                     )
                   )
 
@@ -187,16 +189,17 @@
                           (cdr (assoc "ARROW"  dlgRes))
                           (cdr (assoc "SPEC"   dlgRes))
                           (cdr (assoc "REF"    dlgRes))
+                          (cdr (assoc "FONT"   dlgRes))
                         )
                       )
                       (princ (strcat "\n[ATJFILL] Built auto-fitted ATJ signboard: "
                                      (itoa (fix (+ (cdr (assoc "WIDTH" out)) 0.5))) " x "
                                      (itoa (fix (+ (cdr (assoc "HEIGHT" out)) 0.5))) " mm."))
                     )
-                    ;; FillInside: Place centered vector letter blocks inside existing frame
+                    ;; FillInside: Place centered ATJ TrueType lines inside existing frame
                     (progn
                       (setq preset   (atj:get-preset (cdr (assoc "PRESET" dlgRes)))
-                            fontMode (nth 2 preset)
+                            fontMode (if (cdr (assoc "FONT" dlgRes)) (cdr (assoc "FONT" dlgRes)) (nth 2 preset))
                             txtKey   (nth 4 preset)
                             caseMode (if (cdr (assoc "CASE" dlgRes)) (nth 6 preset) "KEEP")
                             gapF     (nth 7 preset)

@@ -18,8 +18,8 @@
   (if (findfile "atj-core.lsp") (load "atj-core.lsp"))
 )
 
-;; Session defaults
-(if (null *atjword:font*)   (setq *atjword:font*   "NARROW"))
+;; Session defaults ("AUTO" routes each word automatically per JKR ATJ 2A pp. 97-100!)
+(if (null *atjword:font*)   (setq *atjword:font*   "AUTO"))
 (if (null *atjword:height*) (setq *atjword:height* 250.0))
 (if (null *atjword:align*)  (setq *atjword:align*  "LEFT"))
 (if (null *atjword:color*)  (setq *atjword:color*  "WHITE"))
@@ -58,9 +58,12 @@
   (princ "\n  ATJWORD - JKR ATJ 2A v3.0 LLM TrueType Automatic Word Placer  ")
   (princ "\n================================================================")
 
-  ;; 1. Lettering Type (Narrow = LLMNARRO_0.ttf | Normal = LLMNORMAL_C.ttf)
-  (initget "Narrow Normal")
-  (setq fIn (getkword (strcat "\nLetter type [Narrow (LLMNARRO) / Normal (LLMNORMAL)] <" *atjword:font* ">: ")))
+  ;; 1. Lettering Table Mode (Auto per Word / Narrow / Normal)
+  (initget "Auto Narrow Normal")
+  (setq fIn
+    (getkword
+      (strcat "\nLetter table [Auto (CAPS=Narrow, Title/km/123=Normal) / Narrow / Normal] <"
+              *atjword:font* ">: ")))
   (if fIn (setq *atjword:font* (strcase fIn)))
 
   ;; 2. Nominal Upper-Case Letter Height H (mm)

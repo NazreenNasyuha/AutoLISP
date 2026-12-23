@@ -983,6 +983,11 @@
     ;; -----------------------------------------------------------------------
     ;; 1. BUILD & DRAW CONTINUOUS CONNECTED COLOURED PROFILE POLYLINES FIRST
     ;;    (Drawn before Manhole Boxes + explicitly Sent to Back via DRAWORDER)
+    ;;    - First MH (idx = 0)      : (xMh, y) -> (xMh + shaftHalfW, y)
+    ;;    - Middle MH (normal)      : (xMh - shaftHalfW, y) -> (xMh + shaftHalfW, y)
+    ;;    - Middle MH (backdrop IL) : (xMh - shaftHalfW, yIlIn) -> (xMh - shaftHalfW, yIlOut) -> (xMh + shaftHalfW, yIlOut)
+    ;;    - Last MH (normal)        : (xMh - shaftHalfW, y) -> (xMh, y)
+    ;;    - Last MH (backdrop IL)   : (xMh - shaftHalfW, yIlIn) -> (xMh - shaftHalfW, yIlOut) -> (xMh, yIlOut)
     ;; -----------------------------------------------------------------------
     (setq mPts nil pPts nil profEnts nil idx 0)
     (while (<= idx lastIdx)
@@ -996,15 +1001,41 @@
             yIlOut (+ y0 (* (- ilOut datumVal) vMult))
             yGl    (+ y0 (* (- gl    datumVal) vMult)))
 
-      ;; Yellow Dashed Road Profile Polyline connects continuously across every manhole
-      (setq pPts (append pPts (list (list xMh yGl))))
+      ;; Continuous Yellow Dashed Road Profile Polyline (Layer "P") aligned to manhole shaft walls
+      (cond
+        ((= idx 0)
+         (setq pPts (append pPts (list (list xMh yGl)
+                                       (list (+ xMh shaftHalfW) yGl)))))
+        ((= idx lastIdx)
+         (setq pPts (append pPts (list (list (- xMh shaftHalfW) yGl)
+                                       (list xMh yGl)))))
+        (T
+         (setq pPts (append pPts (list (list (- xMh shaftHalfW) yGl)
+                                       (list (+ xMh shaftHalfW) yGl)))))
+      )
 
-      ;; Magenta Sewer Invert Profile Polyline connects continuously across every manhole
-      ;; and steps vertically down from Backdrop IL (yIlIn) to Deepest IL (yIlOut)
-      (if (and (> idx 0) (> (- ilIn ilOut) 0.01))
-        (setq mPts (append mPts (list (list xMh yIlIn)
-                                      (list xMh yIlOut))))
-        (setq mPts (append mPts (list (list xMh yIlOut))))
+      ;; Continuous Magenta Sewer Invert Profile Polyline (Layer "M") aligned to manhole shaft walls
+      ;; Backdrop drops vertically along the LEFT wall (xMh - shaftHalfW) from yIlIn to yIlOut
+      (cond
+        ((= idx 0)
+         (setq mPts (append mPts (list (list xMh yIlOut)
+                                       (list (+ xMh shaftHalfW) yIlOut)))))
+        ((= idx lastIdx)
+         (if (> (- ilIn ilOut) 0.01)
+           (setq mPts (append mPts (list (list (- xMh shaftHalfW) yIlIn)
+                                         (list (- xMh shaftHalfW) yIlOut)
+                                         (list xMh yIlOut))))
+           (setq mPts (append mPts (list (list (- xMh shaftHalfW) yIlOut)
+                                         (list xMh yIlOut))))
+         ))
+        (T
+         (if (> (- ilIn ilOut) 0.01)
+           (setq mPts (append mPts (list (list (- xMh shaftHalfW) yIlIn)
+                                         (list (- xMh shaftHalfW) yIlOut)
+                                         (list (+ xMh shaftHalfW) yIlOut))))
+           (setq mPts (append mPts (list (list (- xMh shaftHalfW) yIlOut)
+                                         (list (+ xMh shaftHalfW) yIlOut))))
+         ))
       )
 
       (setq idx (1+ idx))

@@ -67,7 +67,7 @@
                     g hit hitDist hitPt
                     ptA ptB dimPt halfW halfH
                     cntCols cntDimX cntDimY cntOnGrid cntOrphan cntCross
-                    inStr rVal )
+                    inStr rVal defTxtH )
 
   (setq oldCmd      (getvar "CMDECHO")
         oldOs       (getvar "OSMODE")
@@ -1340,62 +1340,28 @@
   (princ "\n================================================================")
   (princ "\n  SETOUT - Automated Grid-to-Column Center Setting-Out Engine   ")
   (princ "\n================================================================")
-  (princ (strcat "\n  Dim Layer: " *setout:dimLayer*
-                 " | DimStyle: " *setout:dimStyle*
-                 " | Text Height: " (if *setout:txtHeight* (rtos *setout:txtHeight* 2 1) "Auto (Grid Layer)")
-                 " | Crosshair: " *setout:crosshair*))
-
-  ;; Step 1: Pick Grid object (or adjust Settings)
-  (setq doneGrid nil gridEnt nil)
-  (while (not doneGrid)
-    (initget "Settings")
-    (setq gridSel (entsel "\n[Step 1/3] Click any GRID line or GRID block to lock Grid Layer [Settings]: "))
-    (cond
-      ((= gridSel "Settings")
-       (setq inStr (getstring (strcat "\n  Output Dimension Layer <" *setout:dimLayer* ">: ")))
-       (if (/= inStr "") (setq *setout:dimLayer* inStr))
-
-       (setq inStr (getstring T (strcat "\n  Dimension Style (or AUTO for JRK SC-100 / active) <" *setout:dimStyle* ">: ")))
-       (if (/= inStr "") (setq *setout:dimStyle* inStr))
-
-       (setq rVal (getreal (strcat "\n  Dimension Text Height (0 = Auto follow Grid Layer) <"
-                                   (if *setout:txtHeight* (rtos *setout:txtHeight* 2 1) "Auto (Grid Layer)") ">: ")))
-       (if rVal (setq *setout:txtHeight* (if (<= rVal 0.0) nil rVal)))
-
-       (setq rVal (getreal (strcat "\n  Zero-offset skip tolerance (0 = Auto 1.0mm) <"
-                                   (if *setout:zeroTol* (rtos *setout:zeroTol* 2 2) "Auto") ">: ")))
-       (if rVal (setq *setout:zeroTol* (if (<= rVal 0.0) nil rVal)))
-
-       (setq rVal (getreal (strcat "\n  Dimension clearance gap outside pilecap/column (0 = Auto) <"
-                                   (if *setout:dimGap* (rtos *setout:dimGap* 2 1) "Auto") ">: ")))
-       (if rVal (setq *setout:dimGap* (if (<= rVal 0.0) nil rVal)))
-
-       (initget "Auto Yes No")
-       (setq kw (getkword (strcat "\n  Draw column center '+' crosshair? [Auto/Yes/No] <" *setout:crosshair* ">: ")))
-       (if kw (setq *setout:crosshair* kw))
-
-       (initget "Yes No")
-       (setq kw (getkword (strcat "\n  Push dimensions outside enclosing pilecap polygons? [Yes/No] <" *setout:avoidCap* ">: ")))
-       (if kw (setq *setout:avoidCap* kw))
+  ;; Step 1: Pick Grid object
+  (setq gridEnt nil)
+  (while (null gridEnt)
+    (setq gridSel (entsel "\n[Step 1/2] Click any GRID line or GRID block: "))
+    (if (and (listp gridSel) (setq gridEnt (car gridSel)))
+      (progn
+        (setq gridEd    (entget gridEnt)
+              gridLayer (cdr (assoc 8 gridEd)))
+        (princ (strcat "\n  -> Grid Layer Locked: \"" gridLayer "\" (" (cdr (assoc 0 gridEd))
+                       (if (= (cdr (assoc 0 gridEd)) "INSERT")
+                         (strcat " \"" (cdr (assoc 2 gridEd)) "\"")
+                         "")
+                       ")"))
       )
-      ((and (listp gridSel) (setq gridEnt (car gridSel)))
-       (setq gridEd    (entget gridEnt)
-             gridLayer (cdr (assoc 8 gridEd))
-             doneGrid  T)
-       (princ (strcat "\n  -> Grid Layer Locked: \"" gridLayer "\" (" (cdr (assoc 0 gridEd))
-                      (if (= (cdr (assoc 0 gridEd)) "INSERT")
-                        (strcat " \"" (cdr (assoc 2 gridEd)) "\"")
-                        "")
-                      ")")))
-      (t
-       (princ "\n  Nothing clicked. Please click a Grid line/block (or press ESC to cancel)."))
+      (princ "\n  Nothing clicked. Please click a Grid line/block (or press ESC to cancel).")
     )
   )
 
   ;; Step 2: Pick Column object
   (setq colEnt nil)
   (while (null colEnt)
-    (setq colSel (entsel "\n[Step 2/3] Click any COLUMN polyline/circle/block to lock Column Layer: "))
+    (setq colSel (entsel "\n[Step 2/2] Click any COLUMN polyline/circle/block: "))
     (if (and (listp colSel) (setq colEnt (car colSel)))
       (progn
         (setq colEd    (entget colEnt)
@@ -1406,17 +1372,12 @@
     )
   )
 
-  ;; Step 3: Select target columns (Window/Crossing or Enter for ALL on active tab)
+  ;; All columns on the locked Column layer in the active tab are processed
   (setq escColLay  (so:esc-filter colLayer)
         escGridLay (so:esc-filter gridLayer))
-  (princ (strcat "\n[Step 3/3] Select area / columns on \"" colLayer "\" (or press ENTER for ALL on " curTab "): "))
-  (setq ssCols (ssget (list '(0 . "LWPOLYLINE,POLYLINE,CIRCLE,INSERT") (cons 8 escColLay))))
-  (if (null ssCols)
-    (setq ssCols (ssget "_X" (list '(0 . "LWPOLYLINE,POLYLINE,CIRCLE,INSERT")
-                                   (cons 8 escColLay)
-                                   (cons 410 curTab))))
-  )
-
+  (setq ssCols (ssget "_X" (list '(0 . "LWPOLYLINE,POLYLINE,CIRCLE,INSERT")
+                                 (cons 8 escColLay)
+                                 (cons 410 curTab))))
   (if (or (null ssCols) (= (sslength ssCols) 0))
     (princ (strcat "\n[SETOUT] No valid columns found on layer \"" colLayer "\"."))
     (progn
@@ -1451,19 +1412,18 @@
                 effArr       (so:eff-arrow-size effDimStyle)
                 gridTxtH     (so:detect-grid-text-height escGridLay unitScale))
 
-          ;; Resolve Dimension Text Height: Manual override -> Auto Grid Layer -> DimStyle fallback
-          (cond
-            (*setout:txtHeight*
-             (setq effTxtHeight (float *setout:txtHeight*)
-                   txtHeightSrc "Manual Setting"))
-            (gridTxtH
-             (setq effTxtHeight gridTxtH
-                   txtHeightSrc (strcat "Auto from Grid Layer \"" gridLayer "\"")))
-            (t
-             (setq effTxtHeight (so:eff-dimstyle-txtheight effDimStyle)
-                   txtHeightSrc (strcat "DimStyle \"" effDimStyle "\" Default")))
-          )
-          (setq targetDimTxt (/ effTxtHeight (max 1e-6 effDimScale))
+          ;; Ask for text height (Enter = accept auto-detected Grid Layer height)
+          (setq defTxtH (if gridTxtH gridTxtH (so:eff-dimstyle-txtheight effDimStyle))
+                txtHeightSrc (if gridTxtH
+                               (strcat "Auto from Grid Layer \"" gridLayer "\"")
+                               (strcat "DimStyle \"" effDimStyle "\" Default")))
+          (setq rVal (getreal (strcat "\nDimension text height <"
+                                      (rtos defTxtH 2 (if (< unitScale 0.1) 3 1)) ">: ")))
+          (if (and rVal (> rVal 0.0))
+            (setq effTxtHeight (float rVal)
+                  txtHeightSrc "User Input")
+            (setq effTxtHeight (float defTxtH))
+          )          (setq targetDimTxt (/ effTxtHeight (max 1e-6 effDimScale))
                 zeroTxStyH   (so:ensure-unfixed-txstyle effDimStyle effTxtHeight)
                 effDimGap    (if *setout:dimGap*
                                *setout:dimGap*

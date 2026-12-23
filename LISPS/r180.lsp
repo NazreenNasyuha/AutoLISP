@@ -2,8 +2,8 @@
 ;;; SYSTEM      : Civil & Infrastructure CAD Automation Suite
 ;;; MODULE      : r180.lsp
 ;;; COMMAND     : R180
-;;; DESCRIPTION : Universal 180-Degree Flipper Around True Visual Middle
-;;;               + Live Cursor-Attached Placement (Click to Place / Enter = Keep)
+;;; DESCRIPTION : Universal 1-Click 180-Degree Flipper Around True Visual Middle
+;;;               (Instant In-Place Rotation on Click)
 ;;; COMPATIBILITY: Universal (AutoCAD, AutoCAD LT 2024+, GstarCAD)
 ;;; ==========================================================================
 
@@ -17,7 +17,14 @@
         oldOs  (getvar "OSMODE"))
 
   (defun *error* (msg)
-    (repeat 3 (if (> (getvar "CMDACTIVE") 0) (command)))
+    (repeat 3
+      (if (> (getvar "CMDACTIVE") 0)
+        (if (boundp 'command-s)
+          (vl-catch-all-apply '(lambda () (command-s)))
+          (vl-catch-all-apply '(lambda () (command)))
+        )
+      )
+    )
     (setq *r180_min* nil *r180_max* nil)
     (if oldOs  (setvar "OSMODE" oldOs))
     (if oldCmd (setvar "CMDECHO" oldCmd))
@@ -266,10 +273,8 @@
   )
 
   ;; -------------------------------------------------------------------------
-  ;; 3. FLIP + STICK-TO-CURSOR PLACEMENT ENGINE
-  ;;    1. Rotates 180 deg around true visual middle.
-  ;;    2. Attaches the object's middle to the cursor via _.MOVE so you see a
-  ;;       live preview and can click to place (or press Enter to keep in-place).
+  ;; 3. INSTANT 1-CLICK 180-DEGREE IN-PLACE FLIP ENGINE
+  ;;    Rotates 180 deg immediately around true visual middle with zero extra clicks.
   ;; -------------------------------------------------------------------------
   (defun flip-single (ent fallbackPt / baseU)
     (setq baseU (get-true-center-ucs ent))
@@ -277,20 +282,9 @@
     (if baseU
       (progn
         (setvar "CMDECHO" 0)
-        (command "_.UNDO" "_Begin")
-
-        ;; Step 1: Rotate 180 deg around exact middle with OSNAP disabled
         (setvar "OSMODE" 0)
+        (command "_.UNDO" "_Begin")
         (command "_.ROTATE" ent "" "_NON" baseU 180.0)
-
-        ;; Step 2: Re-enable user's OSNAP and stick middle of object to cursor until clicked
-        (setvar "OSMODE" oldOs)
-        (princ "\n>> Click to place rotated object (or press Enter to keep in place): ")
-        (command "_.MOVE" ent "" "_NON" baseU pause)
-        (while (> (getvar "CMDACTIVE") 0)
-          (command baseU)
-        )
-
         (command "_.UNDO" "_End")
         (setvar "OSMODE" oldOs)
         (setvar "CMDECHO" oldCmd)
@@ -301,27 +295,28 @@
   (defun flip-selection (selSet asGroup / i n ent baseU allPts box grpWcs grpUcs)
     (setq n (sslength selSet))
     (setvar "CMDECHO" 0)
+    (setvar "OSMODE" 0)
     (command "_.UNDO" "_Begin")
 
-    ;; Collect bounding box points of the selection to find shared group middle
-    (setq i 0 allPts nil)
-    (while (< i n)
-      (setq box (get-entity-bbox (ssname selSet i)))
-      (if box (setq allPts (cons (car box) (cons (cadr box) allPts))))
-      (setq i (1+ i))
-    )
-    (if allPts
-      (setq grpWcs (list (/ (+ (apply 'min (mapcar 'car allPts)) (apply 'max (mapcar 'car allPts))) 2.0)
-                         (/ (+ (apply 'min (mapcar 'cadr allPts)) (apply 'max (mapcar 'cadr allPts))) 2.0)
-                         0.0)
-            grpUcs (trans grpWcs 0 1))
-    )
-
-    (setvar "OSMODE" 0)
     (if (and asGroup (> n 1))
       ;; GROUP FLIP: Rotate the entire selection together 180 deg around its combined middle
-      (if grpUcs
-        (command "_.ROTATE" selSet "" "_NON" grpUcs 180.0)
+      (progn
+        (setq i 0 allPts nil)
+        (while (< i n)
+          (setq box (get-entity-bbox (ssname selSet i)))
+          (if box (setq allPts (cons (car box) (cons (cadr box) allPts))))
+          (setq i (1+ i))
+        )
+        (if allPts
+          (progn
+            (setq grpWcs (list (/ (+ (apply 'min (mapcar 'car allPts)) (apply 'max (mapcar 'car allPts))) 2.0)
+                               (/ (+ (apply 'min (mapcar 'cadr allPts)) (apply 'max (mapcar 'cadr allPts))) 2.0)
+                               0.0)
+                  grpUcs (trans grpWcs 0 1))
+            (command "_.ROTATE" selSet "" "_NON" grpUcs 180.0)
+            (princ (strcat "\n>> Flipped " (itoa n) " object(s) 180 deg together around shared group middle."))
+          )
+        )
       )
       ;; INDIVIDUAL FLIP: Rotate each object 180 deg in-place around its own true middle
       (progn
@@ -334,18 +329,7 @@
           )
           (setq i (1+ i))
         )
-      )
-    )
-
-    ;; Stick the middle of the rotated selection to the cursor until clicked to place
-    (setvar "OSMODE" oldOs)
-    (if grpUcs
-      (progn
-        (princ (strcat "\n>> Flipped " (itoa n) " object(s) 180 deg. Click to place (or press Enter to keep in place): "))
-        (command "_.MOVE" selSet "" "_NON" grpUcs pause)
-        (while (> (getvar "CMDACTIVE") 0)
-          (command grpUcs)
-        )
+        (princ (strcat "\n>> Flipped " (itoa n) " object(s) 180 deg in-place around each object's true middle."))
       )
     )
 
@@ -355,11 +339,11 @@
   )
 
   ;; =========================================================================
-  ;; 4. MAIN INTERACTIVE LOOP (1-Click Flip + Stick-to-Cursor Placement)
+  ;; 4. MAIN INTERACTIVE LOOP (1-Click Instant Flip + Window Multi-Select)
   ;; =========================================================================
-  (princ "\nCommand: R180 (Universal True-Middle 180-Deg Flipper + Cursor Place)")
+  (princ "\nCommand: R180 (Universal 1-Click 180-Deg Flipper)")
 
-  ;; If objects are already highlighted before running R180, flip & stick to cursor immediately
+  ;; If objects are already highlighted before running R180, flip them all immediately
   (if (setq preSS (ssget "_I"))
     (progn
       (sssetfirst nil nil)
@@ -370,7 +354,7 @@
       (while loop
         (setvar "ERRNO" 0)
         (initget "Multiple Group Undo")
-        (setq sel (entsel "\nClick object to flip 180 deg & place (or click empty space / [Multiple/Group/Undo]) <Exit>: "))
+        (setq sel (entsel "\nClick object to flip 180 deg (or click empty space / [Multiple/Group/Undo]) <Exit>: "))
         (setq errCode (getvar "ERRNO"))
 
         (cond
@@ -392,14 +376,14 @@
              (flip-selection ss T)
            ))
 
-          ;; User typed "U" -> Undo last flip + placement
+          ;; User typed "U" -> Undo last flip
           ((= sel "Undo")
            (setvar "CMDECHO" 0)
            (command "_.U")
            (setvar "CMDECHO" oldCmd)
-           (princ "\n>> Last 180-deg flip & placement undone."))
+           (princ "\n>> Last 180-deg flip undone."))
 
-          ;; User clicked directly on an object -> Instant 1-Click Flip + Stick to Cursor
+          ;; User clicked directly on an object -> Instant 1-Click Flip around its true middle
           ((listp sel)
            (flip-single (car sel) (cadr sel)))
 
